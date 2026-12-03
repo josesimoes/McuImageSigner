@@ -10,6 +10,10 @@
     <Description>mcusign: signs MCUboot images, a replacement for the parts of imgtool that ECDSA P-256 needs.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Nerdbank.GitVersioning">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
   <ItemGroup>

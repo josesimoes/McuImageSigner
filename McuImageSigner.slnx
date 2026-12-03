@@ -8,11 +8,9 @@
     <File Path="NOTICE" />
     <File Path="README.md" />
   </Folder>
-  <Folder Name="/src/">
-    <Project Path="src/McuImageSigner/McuImageSigner.csproj" />
-    <Project Path="src/McuImageSigner.Tool/McuImageSigner.Tool.csproj" />
-  </Folder>
+  <Project Path="McuImageSigner.Tool/McuImageSigner.Tool.csproj" />
+  <Project Path="McuImageSigner/McuImageSigner.csproj" />
   <Folder Name="/tests/">
-    <Project Path="tests/McuImageSigner.Tests/McuImageSigner.Tests.csproj" />
+    <Project Path="McuImageSigner.Tests/McuImageSigner.Tests.csproj" />
   </Folder>
 </Solution>
