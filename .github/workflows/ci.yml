@@ -61,7 +61,7 @@ jobs:
           path: artifacts
       - name: Check that the tag matches the package version
         run: |
-          package="artifacts/McuImageSigner.Tool.${GITHUB_REF_NAME#v}.nupkg"
+          package="artifacts/mcusign.${GITHUB_REF_NAME#v}.nupkg"
           if [ ! -f "$package" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match the built package: $(ls artifacts)"
             exit 1
@@ -70,7 +70,7 @@ jobs:
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: >
-          dotnet nuget push "artifacts/McuImageSigner.Tool.${GITHUB_REF_NAME#v}.nupkg"
+          dotnet nuget push "artifacts/mcusign.${GITHUB_REF_NAME#v}.nupkg"
           --api-key "$NUGET_API_KEY"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
