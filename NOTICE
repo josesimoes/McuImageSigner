@@ -1,0 +1,8 @@
+McuImageSigner
+Copyright (c) 2026 José Simões
+
+The image format, command line options and output formats follow imgtool 2.1.0
+from the MCUboot project (https://github.com/mcu-tools/mcuboot), licensed under
+the Apache License, Version 2.0. imgtool is Copyright Linaro Limited, Arm
+Limited, Nordic Semiconductor ASA and contributors. McuImageSigner is an
+independent C# implementation and is not affiliated with the MCUboot project.

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>mcusign</AssemblyName>
+    <RootNamespace>McuImageSigner.Tool</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>mcusign</ToolCommandName>
+    <PackageId>McuImageSigner.Tool</PackageId>
+    <RollForward>Major</RollForward>
+    <Description>mcusign: signs MCUboot images, a replacement for the parts of imgtool that ECDSA P-256 needs.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\McuImageSigner\McuImageSigner.csproj" />
+  </ItemGroup>
+</Project>
