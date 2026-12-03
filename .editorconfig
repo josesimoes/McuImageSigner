@@ -15,7 +15,7 @@ csharp_style_namespace_declarations = file_scoped:warning
 csharp_prefer_braces = true:warning
 dotnet_sort_system_directives_first = true
 
-[tests/McuImageSigner.Tests/Fixtures/**]
+[McuImageSigner.Tests/Fixtures/**]
 charset = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset

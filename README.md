@@ -9,7 +9,7 @@ itself, which is randomised by design.
 Requires the .NET 10 SDK. The package is not on nuget.org, build it from this repository:
 
 ```bash
-dotnet pack src/McuImageSigner.Tool -c Release -o artifacts
+dotnet pack McuImageSigner.Tool -c Release -o artifacts
 dotnet tool install --global McuImageSigner.Tool --add-source artifacts
 ```
 
@@ -49,14 +49,14 @@ Exit codes: 0 success, 1 failure, 2 usage error.
 dotnet test McuImageSigner.slnx -c Release
 ```
 
-The tests compare against golden vectors in `tests/McuImageSigner.Tests/Fixtures`. The keys there
+The tests compare against golden vectors in `McuImageSigner.Tests/Fixtures`. The keys there
 are for tests only, never sign firmware with them. To regenerate the vectors, or to check both
 tools against each other:
 
 ```bash
 pip install -r tools/golden/requirements.txt
 python tools/golden/generate.py
-python tools/golden/crosscheck.py dotnet src/McuImageSigner.Tool/bin/Release/net10.0/mcusign.dll
+python tools/golden/crosscheck.py dotnet McuImageSigner.Tool/bin/Release/net10.0/mcusign.dll
 ```
 
 ## License

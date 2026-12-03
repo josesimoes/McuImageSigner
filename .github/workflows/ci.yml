@@ -16,12 +16,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
       - run: dotnet build McuImageSigner.slnx -c Release
       - run: dotnet test McuImageSigner.slnx -c Release --no-build
-      - run: dotnet pack src/McuImageSigner.Tool -c Release --no-build -o artifacts
+      - run: dotnet pack McuImageSigner.Tool -c Release --no-build -o artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.os }}
@@ -31,6 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -38,5 +42,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r tools/golden/requirements.txt
-      - run: dotnet build src/McuImageSigner.Tool -c Release
-      - run: python tools/golden/crosscheck.py dotnet src/McuImageSigner.Tool/bin/Release/net10.0/mcusign.dll
+      - run: dotnet build McuImageSigner.Tool -c Release
+      - run: python tools/golden/crosscheck.py dotnet McuImageSigner.Tool/bin/Release/net10.0/mcusign.dll

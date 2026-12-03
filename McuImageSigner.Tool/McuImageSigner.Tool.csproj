@@ -10,10 +10,6 @@
     <Description>mcusign is a .NET version of the image signing part of MCUboot's Python imgtool, so firmware can be signed without installing Python. It supports signing with ECDSA P-256 keys (or hash only), image versions, header size and header padding, flash alignment and slot size checks, verifying images, printing the image digest, generating keys (optionally passphrase protected) and exporting the public key as C source for the bootloader. Command and option names match imgtool, and the output matches imgtool 2.1.0, apart from the randomised signature. RSA, P-384, Ed25519, encryption, dependencies, compression and Intel HEX files are not supported.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Nerdbank.GitVersioning">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
   <ItemGroup>

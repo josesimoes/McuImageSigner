@@ -17,7 +17,7 @@ from pathlib import Path
 
 from imgtool import imgtool_version
 
-FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "McuImageSigner.Tests" / "Fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "McuImageSigner.Tests" / "Fixtures"
 PASSPHRASE = "golden-test-passphrase"
 
 

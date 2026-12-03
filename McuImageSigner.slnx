@@ -7,6 +7,7 @@
     <File Path="global.json" />
     <File Path="NOTICE" />
     <File Path="README.md" />
+    <File Path="version.json" />
   </Folder>
   <Project Path="McuImageSigner.Tool/McuImageSigner.Tool.csproj" />
   <Project Path="McuImageSigner/McuImageSigner.csproj" />

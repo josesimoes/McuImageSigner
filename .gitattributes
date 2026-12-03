@@ -1,4 +1,4 @@
 * text=auto
 # Golden vectors must be checked out byte for byte.
-tests/McuImageSigner.Tests/Fixtures/** -text
-tests/McuImageSigner.Tests/Fixtures/*.bin binary
+McuImageSigner.Tests/Fixtures/** -text
+McuImageSigner.Tests/Fixtures/*.bin binary
