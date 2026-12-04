@@ -7,22 +7,24 @@ namespace McuImageSigner.Tests;
 public class ExternalSigningTests
 {
     public static IEnumerable<object[]> SignedCaseNames =>
-        Fixtures.Manifest.Cases.Where(c => c.Signed && c.Expected is not null).Select(c => new object[] { c.Name });
+        Fixtures.Manifest.Cases.Where(c => c.Key is not null && c.Expected is not null).Select(c => new object[] { c.Name });
 
     [TestMethod]
     [DynamicData(nameof(SignedCaseNames))]
     public void MatchesImgtool(string name)
     {
         GoldenCase golden = Fixtures.Manifest.Cases.Single(c => c.Name == name);
-        using SigningKey key = Fixtures.Key("test-key-public.pem");
+        using SigningKey key = Fixtures.Key(golden.PublicKey!);
 
         PreparedImage prepared = ImageSigner.Prepare(Fixtures.Bytes(golden.Input), golden.Options);
 
         CollectionAssert.AreEqual(Fixtures.Bytes($"{name}.digest.bin"), prepared.Digest.ToArray());
         CollectionAssert.AreEqual(Fixtures.Bytes($"{name}.payload.bin"), prepared.Payload.ToArray());
 
-        // The whole image, signature included, from either form of imgtool's signature.
-        foreach (string file in new[] { $"{name}.sig", $"{name}.rawsig" })
+        // The whole image, signature included, from each form of imgtool's signature.
+        string[] files = key.Type == KeyType.EcdsaP256 ? [$"{name}.sig", $"{name}.rawsig"] : [$"{name}.sig"];
+
+        foreach (string file in files)
         {
             CollectionAssert.AreEqual(
                 Fixtures.Bytes(golden.Expected!), prepared.Complete(key, Signature(file)), file);
@@ -105,6 +107,59 @@ public class ExternalSigningTests
         byte[] image = prepared.Complete(key, external.SignHash(prepared.Digest.ToArray()));
 
         Assert.AreEqual(VerifyResult.Ok, ImageVerifier.Verify(image, key).Result);
+    }
+
+    [TestMethod]
+    [DataRow("rsa2048-h200-a4", 256)]
+    [DataRow("rsa3072-h200-a4", 384)]
+    public void ChecksRsaSignatures(string name, int length)
+    {
+        GoldenCase golden = Fixtures.Manifest.Cases.Single(c => c.Name == name);
+        byte[] signature = Signature($"{name}.sig");
+        using SigningKey key = Fixtures.Key(golden.PublicKey!);
+        using SigningKey other = Fixtures.Key("rsa-other-key.pem");
+        PreparedImage prepared = ImageSigner.Prepare(Fixtures.Bytes(golden.Input), golden.Options);
+
+        Assert.HasCount(length, signature);
+
+        foreach (byte[] invalid in new byte[][] { [], signature[..^1], [.. signature, 0] })
+        {
+            McuImageException error = Assert.ThrowsExactly<McuImageException>(
+                () => prepared.Complete(key, invalid));
+            Assert.Contains($"expected {length} bytes", error.Message);
+        }
+
+        byte[] changed = [.. signature];
+        changed[^1] ^= 1;
+        Assert.ThrowsExactly<McuImageException>(() => prepared.Complete(key, changed));
+        Assert.ThrowsExactly<McuImageException>(() => prepared.Complete(other, signature));
+    }
+
+    [TestMethod]
+    [DataRow("rsa-key.pem", true)]
+    [DataRow("rsa3072-key.pem", true)]
+    [DataRow("rsa-key.pem", false)]
+    public void AcceptsAnRsaPssSignatureOfTheDigest(string keyFile, bool pss)
+    {
+        using RSA external = RSA.Create();
+        external.ImportFromPem(File.ReadAllText(Fixtures.PathOf(keyFile)));
+        using SigningKey key = Fixtures.Key(keyFile);
+        GoldenCase golden = Fixtures.Manifest.Cases.Single(c => c.Name == "h200-a4");
+        PreparedImage prepared = ImageSigner.Prepare(Fixtures.Bytes(golden.Input), golden.Options);
+
+        // PS256 in Azure Key Vault is PSS with a salt as long as the hash. PKCS#1 v1.5 is not accepted.
+        byte[] signature = external.SignHash(
+            prepared.Digest.ToArray(),
+            HashAlgorithmName.SHA256,
+            pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
+
+        if (!pss)
+        {
+            Assert.ThrowsExactly<McuImageException>(() => prepared.Complete(key, signature));
+            return;
+        }
+
+        Assert.AreEqual(VerifyResult.Ok, ImageVerifier.Verify(prepared.Complete(key, signature), key).Result);
     }
 
     private static byte[] Signature(string file) =>

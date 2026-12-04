@@ -13,7 +13,7 @@ public class GoldenTests
     {
         GoldenCase golden = Fixtures.Manifest.Cases.Single(c => c.Name == name);
         byte[] input = Fixtures.Bytes(golden.Input);
-        using SigningKey? key = golden.Signed ? Fixtures.Key() : null;
+        using SigningKey? key = golden.Key is null ? null : Fixtures.Key(golden.Key);
 
         if (golden.Expected is null)
         {
@@ -32,17 +32,28 @@ public class GoldenTests
             return;
         }
 
-        // Everything but the randomised signature, and the TLV area length that varies with it.
+        // Everything but the randomised signature. A DER signature also varies in length, and so do
+        // the lengths of its record and of the TLV area; an RSA signature does not.
+        bool fixedLength = key.Type != KeyType.EcdsaP256;
         int tlvOffset = golden.PadHeader ? golden.HeaderSize + input.Length : input.Length;
         int signatureOffset = tlvOffset + 4 + 36 + 36;
 
         CollectionAssert.AreEqual(expected[..tlvOffset], actual[..tlvOffset], "header and body");
         CollectionAssert.AreEqual(
             expected[tlvOffset..(tlvOffset + 2)], actual[tlvOffset..(tlvOffset + 2)], "TLV magic");
+        int compared = signatureOffset + (fixedLength ? 4 : 2);
         CollectionAssert.AreEqual(
-            expected[(tlvOffset + 4)..(signatureOffset + 2)],
-            actual[(tlvOffset + 4)..(signatureOffset + 2)],
-            "SHA256 and KEYHASH records, signature record type");
+            expected[(tlvOffset + 4)..compared],
+            actual[(tlvOffset + 4)..compared],
+            "SHA256 and KEYHASH records, signature record header");
+        Assert.AreEqual((byte)key.SignatureType, actual[signatureOffset]);
+
+        if (fixedLength)
+        {
+            Assert.HasCount(expected.Length, actual);
+            CollectionAssert.AreEqual(
+                expected[tlvOffset..(tlvOffset + 4)], actual[tlvOffset..(tlvOffset + 4)], "TLV area header");
+        }
 
         foreach (byte[] image in new[] { expected, actual })
         {
@@ -68,10 +79,13 @@ public class GoldenTests
     }
 
     [TestMethod]
-    public void CSourceMatchesImgtoolGetpub()
+    [DataRow("test-key.pem", "getpub.c")]
+    [DataRow("rsa-key.pem", "getpub-rsa2048.c")]
+    [DataRow("rsa3072-key.pem", "getpub-rsa3072.c")]
+    public void CSourceMatchesImgtoolGetpub(string keyFile, string source)
     {
-        using SigningKey key = Fixtures.Key();
+        using SigningKey key = Fixtures.Key(keyFile);
 
-        Assert.AreEqual(File.ReadAllText(Fixtures.PathOf("getpub.c")), key.ToCSource());
+        Assert.AreEqual(File.ReadAllText(Fixtures.PathOf(source)), key.ToCSource());
     }
 }

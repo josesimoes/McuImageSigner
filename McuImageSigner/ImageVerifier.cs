@@ -98,7 +98,7 @@ public static class ImageVerifier
                 hashFound = true;
                 hashValid &= value.SequenceEqual(digest);
             }
-            else if (type == TlvType.EcdsaSignature && key is not null)
+            else if (key is not null && type == key.SignatureType)
             {
                 signatureValid |= key.Verify(signed, value);
             }

@@ -1,8 +1,8 @@
 # McuImageSigner
 
 `mcusign` signs [MCUboot](https://github.com/mcu-tools/mcuboot) images in .NET, replacing Python
-`imgtool` for ECDSA P-256. Output matches imgtool 2.1.0 byte for byte, except for the signature
-itself, which is randomised by design.
+`imgtool` for ECDSA P-256, RSA-2048 and RSA-3072. Output matches imgtool 2.1.0 byte for byte, except
+for the signature itself, which is randomised by design.
 
 ## Install
 
@@ -25,8 +25,10 @@ follow imgtool, so existing scripts mostly need only the program name changed.
 
 ### Create a signing key
 
-Do this once per product or release channel. The result is an ECDSA P-256 private key in PEM
-format. Keep it out of source control: anyone who has it can sign firmware your devices accept.
+Do this once per product or release channel. The result is a private key in PEM format, of type
+`ecdsa-p256`, `rsa-2048` or `rsa-3072`. A bootloader is built for one key type and size, so pick the
+one yours is configured for; nanoFramework's accepts `ecdsa-p256` only. Keep the key out of source
+control: anyone who has it can sign firmware your devices accept.
 
 ```bash
 mcusign keygen -k signing-key.pem -t ecdsa-p256
@@ -80,7 +82,8 @@ MCUSIGN_PASSPHRASE="$SIGNING_PASSPHRASE" mcusign sign --key signing-key.pem --ve
 
 The private key never leaves the vault: `mcusign` writes the digest, the Azure CLI signs it and
 `mcusign` puts the signature in the image. The key must be an `EC` or `EC-HSM` key on curve P-256,
-and the signed-in identity needs permission to sign with it.
+or an `RSA` or `RSA-HSM` key of 2048 or 3072 bits, and the signed-in identity needs permission to
+sign with it.
 
 Download the public key once, and embed it in the bootloader with `getpub`:
 
@@ -96,7 +99,7 @@ Then sign each build in three steps:
 mcusign sign --align 4 --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
     --vector-to-sign digest firmware.bin firmware.digest
 
-# 2. Sign the digest with the key in the vault
+# 2. Sign the digest with the key in the vault (use PS256 instead of ES256 for an RSA key)
 az keyvault key sign --vault-name my-vault --name firmware-signing --algorithm ES256 \
     --digest "$(base64 -w0 firmware.digest)" --query signature -o tsv > firmware.sig
 
@@ -116,8 +119,14 @@ For Managed HSM, use `--hsm-name my-hsm` instead of `--vault-name my-vault`.
 - Add `--version` with the key version to the `az` commands, so that rotating the key in the vault
   can't silently stop matching the public key in the bootloader.
 
-Other signers work the same way. `--fix-sig` takes a file with the base64 of a DER signature, or of
-the 64 byte r||s form, of the digest. `--sig-out` saves the signature of an image as base64 DER.
+Other signers work the same way. `--fix-sig` takes a file with the base64 of a signature of the
+digest:
+
+- ECDSA: DER, or the 64 byte r||s form.
+- RSA: PSS with SHA-256, MGF1 with SHA-256 and a 32 byte salt, 256 or 384 bytes. PKCS#1 v1.5
+  signatures (`RS256`) are rejected.
+
+`--sig-out` saves the signature of an image as base64, DER for ECDSA.
 
 ### Verify an image before release
 
@@ -148,10 +157,10 @@ a bad version number or an unsupported option.
 
 ## Differences from imgtool
 
-- Only ECDSA P-256 keys. RSA, P-384, Ed25519, encryption, dependencies, compression, trailer
-  padding (`--pad`, `--confirm`), security counter, custom TLVs and Intel HEX files are rejected.
-- `--fix-sig` also accepts the r||s form of a signature, and base64url. The signature is verified
-  before the image is written; imgtool writes it unchecked.
+- Only ECDSA P-256, RSA-2048 and RSA-3072 keys. P-384, Ed25519, encryption, dependencies,
+  compression, trailer padding (`--pad`, `--confirm`), security counter, custom TLVs and Intel HEX files are rejected.
+- `--fix-sig` also accepts base64url, and the r||s form of an ECDSA signature. The signature is
+  verified before the image is written; imgtool writes it unchecked.
 - `hash` is new: it prints the image digest after checking it against the SHA256 TLV.
 - The passphrase of an encrypted key is read from `MCUSIGN_PASSPHRASE` when set, otherwise
   prompted for on a terminal.

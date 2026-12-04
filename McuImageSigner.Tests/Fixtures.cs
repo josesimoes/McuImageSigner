@@ -12,8 +12,11 @@ public sealed record GoldenCase(
     string Version,
     long SlotSize,
     bool PadHeader,
-    bool Signed)
+    string? Key)
 {
+    /// <summary>Public key file that goes with <see cref="Key"/>.</summary>
+    public string? PublicKey => Key?.Replace(".pem", "-public.pem", StringComparison.Ordinal);
+
     public ImageSigningOptions Options => new()
     {
         Version = ImageVersion.Parse(Version),

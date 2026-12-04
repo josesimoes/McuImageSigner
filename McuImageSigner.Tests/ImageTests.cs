@@ -95,6 +95,22 @@ public class ImageTests
     }
 
     [TestMethod]
+    [DataRow("rsa-key.pem")]
+    [DataRow("rsa3072-key.pem")]
+    public void VerifyNeverThrowsOnTruncatedRsaImages(string keyFile)
+    {
+        using SigningKey key = Fixtures.Key(keyFile);
+        byte[] image = ImageSigner.Sign(Input, Options, key);
+
+        Assert.AreEqual(VerifyResult.Ok, ImageVerifier.Verify(image, key).Result);
+
+        for (int length = 0; length < image.Length; length++)
+        {
+            Assert.AreNotEqual(VerifyResult.Ok, ImageVerifier.Verify(image.AsSpan(0, length), key).Result);
+        }
+    }
+
+    [TestMethod]
     [DataRow(31, 1)]
     [DataRow(65536, 1)]
     [DataRow(32, 3)]

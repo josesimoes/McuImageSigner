@@ -12,7 +12,13 @@ public static class Cli
     public const int Failure = 1;
     public const int UsageError = 2;
 
-    private const string KeyType = "ecdsa-p256";
+    // keygen types, named as in imgtool.
+    private static readonly Dictionary<string, KeyType> KeyTypes = new()
+    {
+        ["ecdsa-p256"] = KeyType.EcdsaP256,
+        ["rsa-2048"] = KeyType.Rsa2048,
+        ["rsa-3072"] = KeyType.Rsa3072,
+    };
 
     // imgtool sign options that mcusign does not implement. They are rejected by name
     // so that a build script moved over from imgtool fails with a clear message.
@@ -71,7 +77,7 @@ public static class Cli
     }
 
     private static RootCommand BuildRootCommand(CliEnvironment environment) =>
-        new("Signs MCUboot images with ECDSA P-256, compatible with imgtool.")
+        new("Signs MCUboot images with ECDSA P-256 or RSA, compatible with imgtool.")
         {
             SignCommand(environment),
             VerifyCommand(environment),
@@ -107,10 +113,10 @@ public static class Cli
         vectorToSign.AcceptOnlyFromAmong("digest", "payload");
         Option<string> fixSig = new("--fix-sig")
         {
-            Description = "File with an externally made signature, base64 of DER or r||s.",
+            Description = "File with an externally made signature, base64: DER or r||s for ECDSA, PSS for RSA.",
         };
         Option<string> fixSigPubkey = new("--fix-sig-pubkey") { Description = "PEM public key of --fix-sig." };
-        Option<string> sigOut = new("--sig-out") { Description = "File to write the signature to, base64 of DER." };
+        Option<string> sigOut = new("--sig-out") { Description = "File to write the signature to, base64." };
 
         Command command = new("sign", "Create a signed image.")
         {
@@ -188,7 +194,7 @@ public static class Cli
             }
 
             byte[]? signature = signaturePath is not null
-                ? EcdsaSignature.ToDer(ReadSignature(signaturePath))
+                ? signingKey!.NormalizeSignature(ReadSignature(signaturePath))
                 : signingKey?.Sign(prepared.Payload.Span);
             byte[] image = signature is null ? prepared.Complete() : prepared.Complete(signingKey!, signature);
             File.WriteAllBytes(outputPath, image);
@@ -305,8 +311,12 @@ public static class Cli
     private static Command KeyGenCommand(CliEnvironment environment)
     {
         Option<string> key = new("--key", "-k") { Description = "Private key file to create.", Required = true };
-        Option<string> type = new("--type", "-t") { Description = $"Key type: {KeyType}.", Required = true };
-        type.AcceptOnlyFromAmong(KeyType);
+        Option<string> type = new("--type", "-t")
+        {
+            Description = $"Key type: {string.Join(", ", KeyTypes.Keys)}.",
+            Required = true,
+        };
+        type.AcceptOnlyFromAmong([.. KeyTypes.Keys]);
         Option<bool> password = new("--password", "-p") { Description = "Protect the key with a passphrase." };
         Option<bool> force = new("--force") { Description = "Overwrite an existing file." };
         Command command = new("keygen", "Generate a private key.") { key, type, password, force };
@@ -323,7 +333,7 @@ public static class Cli
 
             string? passphrase = result.GetValue(password) ? NewPassphrase(environment) : null;
 
-            using SigningKey signingKey = SigningKey.Generate();
+            using SigningKey signingKey = SigningKey.Generate(KeyTypes[result.GetRequiredValue(type)]);
             WritePrivateKey(path, signingKey.ExportPrivateKeyPem(passphrase), overwrite);
             return Success;
         });
