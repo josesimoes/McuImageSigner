@@ -41,9 +41,16 @@ python tools/golden/crosscheck.py dotnet McuImageSigner.Tool/bin/Release/net10.0
 
 ## Release
 
-Pushing a version tag publishes the `mcusign` package to nuget.org. The repository
-needs a `NUGET_API_KEY` secret. The tag must be `v` followed by the version of the tagged commit
-on `main`, which Nerdbank.GitVersioning computes from `version.json`:
+Pushing a version tag publishes the `mcusign` package to nuget.org. The publish job uses nuget.org
+[trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), so there is no
+long-lived API key to store. It needs:
+
+- a trusted publishing policy on nuget.org for this repository and the `ci.yml` workflow;
+- a `NUGET_USER` repository secret with the nuget.org profile name (not the email address) of the
+  account that owns the policy.
+
+The tag must be `v` followed by the version of the tagged commit on `main`, which
+Nerdbank.GitVersioning computes from `version.json`:
 
 ```bash
 dotnet tool install --global nbgv
