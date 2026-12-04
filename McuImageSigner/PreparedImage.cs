@@ -1,0 +1,76 @@
+using System.Security.Cryptography;
+
+namespace McuImageSigner;
+
+/// <summary>
+/// An image with its header, ready to be signed. Created by <see cref="ImageSigner.Prepare"/>.
+/// </summary>
+public sealed class PreparedImage
+{
+    private readonly byte[] _payload;
+    private readonly byte[] _digest;
+    private readonly long _slotSize;
+    private readonly int _trailer;
+
+    internal PreparedImage(byte[] payload, long slotSize, int trailer)
+    {
+        _payload = payload;
+        _digest = SHA256.HashData(payload);
+        _slotSize = slotSize;
+        _trailer = trailer;
+    }
+
+    /// <summary>Header and body, the data the signature covers.</summary>
+    public ReadOnlyMemory<byte> Payload => _payload;
+
+    /// <summary>SHA-256 of <see cref="Payload"/>, what an external signer signs.</summary>
+    public ReadOnlyMemory<byte> Digest => _digest;
+
+    /// <summary>Creates an image with only the hash.</summary>
+    public byte[] Complete() => Build([]);
+
+    /// <summary>Signs with a private key and creates the image.</summary>
+    public byte[] Complete(SigningKey privateKey)
+    {
+        ArgumentNullException.ThrowIfNull(privateKey);
+
+        return Complete(privateKey, privateKey.Sign(_payload));
+    }
+
+    /// <summary>Creates an image with a signature made elsewhere, after checking it.</summary>
+    /// <param name="publicKey">Key the signature must verify against.</param>
+    /// <param name="signature">DER or r||s signature of <see cref="Payload"/>.</param>
+    public byte[] Complete(SigningKey publicKey, ReadOnlySpan<byte> signature)
+    {
+        ArgumentNullException.ThrowIfNull(publicKey);
+
+        byte[] der = EcdsaSignature.ToDer(signature);
+
+        if (!publicKey.Verify(_payload, der))
+        {
+            throw new McuImageException(
+                "The signature does not verify with the public key. Check the key, and that the input " +
+                "and options are the ones the digest was made from.");
+        }
+
+        return Build(
+        [
+            new Tlv(TlvType.KeyHash, publicKey.PublicKeyHash),
+            new Tlv(TlvType.EcdsaSignature, der),
+        ]);
+    }
+
+    private byte[] Build(Tlv[] signatureRecords)
+    {
+        byte[] image = [.. _payload, .. TlvArea.Build([new Tlv(TlvType.Sha256, _digest), .. signatureRecords])];
+
+        if (_slotSize > 0 && image.Length + (long)_trailer > _slotSize)
+        {
+            throw new McuImageException(
+                $"Image size (0x{image.Length:x}) + trailer (0x{_trailer:x}) exceeds " +
+                $"requested size 0x{_slotSize:x}");
+        }
+
+        return image;
+    }
+}

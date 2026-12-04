@@ -218,6 +218,140 @@ public sealed class CliTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow("h200-a4.rawsig", false)]
+    [DataRow("h200-a4.rawsig", true)]
+    [DataRow("h200-a4.sig", false)]
+    public void SignsWithAnExternalSignature(string file, bool urlSafe)
+    {
+        string signature = File.ReadAllText(Fixture(file));
+
+        if (urlSafe)
+        {
+            signature = signature.TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
+        File.WriteAllText(Temp("in.sig"), signature + Environment.NewLine);
+
+        Result result = External(
+            "h200-a4", "--fix-sig", Temp("in.sig"), "--fix-sig-pubkey", Fixture("test-key-public.pem"),
+            "--sig-out", Temp("out.sig"), Temp("out.bin"));
+
+        Assert.AreEqual(Cli.Success, result.Code, result.Error);
+        CollectionAssert.AreEqual(Fixtures.Bytes("h200-a4.signed.bin"), File.ReadAllBytes(Temp("out.bin")));
+        Assert.AreEqual(File.ReadAllText(Fixture("h200-a4.sig")), File.ReadAllText(Temp("out.sig")));
+    }
+
+    [TestMethod]
+    [DataRow("digest")]
+    [DataRow("payload")]
+    public void WritesTheVectorToSign(string vector)
+    {
+        Result result = External("h200-a4", "--vector-to-sign", vector, Temp("out.bin"));
+
+        Assert.AreEqual(Cli.Success, result.Code, result.Error);
+        CollectionAssert.AreEqual(Fixtures.Bytes($"h200-a4.{vector}.bin"), File.ReadAllBytes(Temp("out.bin")));
+    }
+
+    [TestMethod]
+    public void SignatureOfAPrivateKeyCanBeSaved()
+    {
+        Result result = Sign("-k", Fixture("test-key.pem"), "--sig-out", Temp("out.sig"));
+
+        Assert.AreEqual(Cli.Success, result.Code, result.Error);
+        byte[] signature = Convert.FromBase64String(File.ReadAllText(Temp("out.sig")));
+        CollectionAssert.AreEqual(signature, File.ReadAllBytes(Temp("out.bin"))[^signature.Length..]);
+    }
+
+    [TestMethod]
+    [DataRow("input")]
+    [DataRow("output")]
+    [DataRow("key")]
+    public void SignatureOutputCannotOverwriteSigningInputs(string target)
+    {
+        string input = Input();
+        string output = Temp("out.bin");
+        string key = Fixture("test-key.pem");
+        string signatureOutput = target switch
+        {
+            "input" => input,
+            "output" => Path.Combine(_directory, ".", "out.bin"),
+            "key" => key,
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        };
+        byte[] original = File.ReadAllBytes(target == "key" ? key : input);
+
+        Result result = Run(
+            "sign", "-v", "1.0", "-H", "32", "-S", "0x1000", "--pad-header", "--key", key,
+            "--sig-out", signatureOutput, input, output);
+
+        Assert.AreEqual(Cli.Failure, result.Code);
+        Assert.Contains("must not overwrite", result.Error);
+        Assert.IsFalse(File.Exists(output));
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(target == "key" ? key : input));
+    }
+
+    [TestMethod]
+    [DataRow("signature")]
+    [DataRow("public key")]
+    public void ExternalSignatureOutputCannotOverwriteInputs(string target)
+    {
+        string signature = Temp("in.sig");
+        File.WriteAllText(signature, File.ReadAllText(Fixture("h200-a4.rawsig")));
+        string publicKey = Fixture("test-key-public.pem");
+        string signatureOutput = target switch
+        {
+            "signature" => signature,
+            "public key" => publicKey,
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        };
+        byte[] original = File.ReadAllBytes(signatureOutput);
+
+        Result result = External(
+            "h200-a4", "--fix-sig", signature, "--fix-sig-pubkey", publicKey,
+            "--sig-out", signatureOutput, Temp("out.bin"));
+
+        Assert.AreEqual(Cli.Failure, result.Code);
+        Assert.Contains("must not overwrite", result.Error);
+        Assert.IsFalse(File.Exists(Temp("out.bin")));
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(signatureOutput));
+    }
+
+    [TestMethod]
+    [DataRow("other-key.pem", null, "does not verify")]
+    [DataRow("test-key-public.pem", "not base64!", "base64 signature")]
+    [DataRow("test-key-public.pem", "", "Not an ECDSA P-256 signature")]
+    [DataRow("p384-key.pem", null, "Only ECDSA P-256")]
+    public void BadExternalSignaturesWriteNothing(string key, string? signature, string expected)
+    {
+        File.WriteAllText(Temp("in.sig"), signature ?? File.ReadAllText(Fixture("h200-a4.rawsig")));
+
+        Result result = External(
+            "h200-a4", "--fix-sig", Temp("in.sig"), "--fix-sig-pubkey", Fixture(key),
+            "--sig-out", Temp("out.sig"), Temp("out.bin"));
+
+        Assert.AreEqual(Cli.Failure, result.Code);
+        Assert.Contains(expected, result.Error);
+        Assert.IsFalse(File.Exists(Temp("out.bin")));
+        Assert.IsFalse(File.Exists(Temp("out.sig")));
+    }
+
+    [TestMethod]
+    [DataRow("--fix-sig x")]
+    [DataRow("--fix-sig-pubkey x")]
+    [DataRow("--fix-sig x --fix-sig-pubkey x --key x")]
+    [DataRow("--sig-out x")]
+    [DataRow("--vector-to-sign digest --sig-out x --key x")]
+    [DataRow("--vector-to-sign digest --fix-sig x --fix-sig-pubkey x")]
+    [DataRow("--vector-to-sign hash")]
+    public void ConflictingSignatureOptionsAreUsageErrors(string options)
+    {
+        Result result = Sign(options.Split(' '));
+
+        Assert.AreEqual(Cli.UsageError, result.Code, result.Error);
+        Assert.IsFalse(File.Exists(Temp("out.bin")));
+    }
+
+    [TestMethod]
     public void HelpAndVersion()
     {
         Result help = Run("--help");
@@ -245,6 +379,19 @@ public sealed class CliTests : IDisposable
         string path = Temp("in.bin");
         File.WriteAllBytes(path, Enumerable.Range(0, 512).Select(i => (byte)i).ToArray());
         return path;
+    }
+
+    // Signs the input of a golden case, with the options it was made with.
+    private Result External(string name, params string[] extra)
+    {
+        GoldenCase golden = Fixtures.Manifest.Cases.Single(c => c.Name == name);
+        string[] options =
+        [
+            "sign", "-v", golden.Version, "-H", $"{golden.HeaderSize}", "-S", $"{golden.SlotSize}",
+            "--align", $"{golden.Align}", "--pad-header", Fixture(golden.Input),
+        ];
+
+        return Run([.. options, .. extra]);
     }
 
     private Result Sign(params string[] extra) =>

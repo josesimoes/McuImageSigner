@@ -76,6 +76,49 @@ and fails otherwise.
 MCUSIGN_PASSPHRASE="$SIGNING_PASSPHRASE" mcusign sign --key signing-key.pem --version 1.2.3     --header-size 0x400 --pad-header --slot-size 0x40000 firmware.bin firmware-signed.bin
 ```
 
+### Sign with a key in Azure Key Vault or Managed HSM
+
+The private key never leaves the vault: `mcusign` writes the digest, the Azure CLI signs it and
+`mcusign` puts the signature in the image. The key must be an `EC` or `EC-HSM` key on curve P-256,
+and the signed-in identity needs permission to sign with it.
+
+Download the public key once, and embed it in the bootloader with `getpub`:
+
+```bash
+az keyvault key download --vault-name my-vault --name firmware-signing --encoding PEM --file public.pem
+mcusign getpub -k public.pem --lang c -o signing_pub_key.c
+```
+
+Then sign each build in three steps:
+
+```bash
+# 1. Write the SHA-256 digest of the image
+mcusign sign --align 4 --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
+    --vector-to-sign digest firmware.bin firmware.digest
+
+# 2. Sign the digest with the key in the vault
+az keyvault key sign --vault-name my-vault --name firmware-signing --algorithm ES256 \
+    --digest "$(base64 -w0 firmware.digest)" --query signature -o tsv > firmware.sig
+
+# 3. Create the signed image
+mcusign sign --align 4 --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
+    --fix-sig firmware.sig --fix-sig-pubkey public.pem firmware.bin firmware-signed.bin
+```
+
+In PowerShell, the digest argument is
+`([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/firmware.digest")))`.
+
+For Managed HSM, use `--hsm-name my-hsm` instead of `--vault-name my-vault`.
+
+- Steps 1 and 3 need the same input file and options.
+- Step 3 checks the signature against the public key and writes nothing if it doesn't verify.
+- The slot size is checked in step 3 only.
+- Add `--version` with the key version to the `az` commands, so that rotating the key in the vault
+  can't silently stop matching the public key in the bootloader.
+
+Other signers work the same way. `--fix-sig` takes a file with the base64 of a DER signature, or of
+the 64 byte r||s form, of the digest. `--sig-out` saves the signature of an image as base64 DER.
+
 ### Verify an image before release
 
 Check that an image is intact and was signed with the expected key. The public or the private key
@@ -106,8 +149,9 @@ a bad version number or an unsupported option.
 ## Differences from imgtool
 
 - Only ECDSA P-256 keys. RSA, P-384, Ed25519, encryption, dependencies, compression, trailer
-  padding (`--pad`, `--confirm`), security counter, custom TLVs, external signatures and Intel HEX
-  files are rejected.
+  padding (`--pad`, `--confirm`), security counter, custom TLVs and Intel HEX files are rejected.
+- `--fix-sig` also accepts the r||s form of a signature, and base64url. The signature is verified
+  before the image is written; imgtool writes it unchecked.
 - `hash` is new: it prints the image digest after checking it against the SHA256 TLV.
 - The passphrase of an encrypted key is read from `MCUSIGN_PASSPHRASE` when set, otherwise
   prompted for on a terminal.

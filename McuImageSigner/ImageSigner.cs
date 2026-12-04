@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace McuImageSigner;
 
 /// <summary>Options of the <c>sign</c> operation, named after the imgtool arguments.</summary>
@@ -34,6 +32,19 @@ public static class ImageSigner
     /// <param name="options">Signing options.</param>
     /// <param name="key">Private key; null produces an image with only the hash.</param>
     public static byte[] Sign(ReadOnlySpan<byte> input, ImageSigningOptions options, SigningKey? key)
+    {
+        PreparedImage image = Prepare(input, options);
+
+        return key is null ? image.Complete() : image.Complete(key);
+    }
+
+    /// <summary>
+    /// Adds the header to a binary, the first half of <see cref="Sign"/>. Use it when the signature is
+    /// made elsewhere: sign <see cref="PreparedImage.Digest"/>, then complete the image.
+    /// </summary>
+    /// <param name="input">The raw binary.</param>
+    /// <param name="options">Signing options.</param>
+    public static PreparedImage Prepare(ReadOnlySpan<byte> input, ImageSigningOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -75,23 +86,6 @@ public static class ImageSigner
         new ImageHeader(0, (ushort)headerSize, 0, (uint)(payload.Length - headerSize), 0, options.Version)
             .Write(payload);
 
-        List<Tlv> records = [new Tlv(TlvType.Sha256, SHA256.HashData(payload))];
-
-        if (key is not null)
-        {
-            records.Add(new Tlv(TlvType.KeyHash, key.PublicKeyHash));
-            records.Add(new Tlv(TlvType.EcdsaSignature, key.Sign(payload)));
-        }
-
-        byte[] image = [.. payload, .. TlvArea.Build(records)];
-
-        if (options.SlotSize > 0 && image.Length + (long)trailer > options.SlotSize)
-        {
-            throw new McuImageException(
-                $"Image size (0x{image.Length:x}) + trailer (0x{trailer:x}) exceeds " +
-                $"requested size 0x{options.SlotSize:x}");
-        }
-
-        return image;
+        return new PreparedImage(payload, options.SlotSize, trailer);
     }
 }
