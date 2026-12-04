@@ -1,10 +1,19 @@
 name: CI
 
+# Changes that only touch static content don't start a build. GitHub does not apply path filters to
+# tag pushes, so a release tag always builds.
 on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: &static-content
+      - '**/*.md'
+      - 'LICENSE'
+      - 'NOTICE'
+      - '.gitignore'
+      - '.github/**'
   pull_request:
+    paths-ignore: *static-content
 
 permissions:
   contents: read
