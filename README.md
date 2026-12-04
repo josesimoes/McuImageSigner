@@ -101,6 +101,8 @@ mcusign hash firmware-signed.bin
 Exit codes are 0 for success, 1 when signing or verification fails and 2 for a usage error, such as
 a bad version number or an unsupported option.
 
+`mcusign version` prints the tool version, including the abbreviated Git commit ID as build metadata.
+
 ## Differences from imgtool
 
 - Only ECDSA P-256 keys. RSA, P-384, Ed25519, encryption, dependencies, compression, trailer
