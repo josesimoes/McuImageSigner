@@ -93,7 +93,7 @@ Then sign each build in three steps:
 
 ```bash
 # 1. Write the SHA-256 digest of the image
-mcusign sign --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
+mcusign sign --align 4 --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
     --vector-to-sign digest firmware.bin firmware.digest
 
 # 2. Sign the digest with the key in the vault
@@ -101,7 +101,7 @@ az keyvault key sign --vault-name my-vault --name firmware-signing --algorithm E
     --digest "$(base64 -w0 firmware.digest)" --query signature -o tsv > firmware.sig
 
 # 3. Create the signed image
-mcusign sign --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
+mcusign sign --align 4 --version 1.2.3 --header-size 0x400 --pad-header --slot-size 0x40000 \
     --fix-sig firmware.sig --fix-sig-pubkey public.pem firmware.bin firmware-signed.bin
 ```
 
