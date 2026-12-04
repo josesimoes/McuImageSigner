@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build McuImageSigner.slnx -c Release
+      - run: dotnet test McuImageSigner.slnx -c Release --no-build
+      - run: dotnet pack McuImageSigner.Tool -c Release --no-build -o artifacts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.os }}
+          path: artifacts/*.nupkg
+
+  cross-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install -r tools/golden/requirements.txt
+      - run: dotnet build McuImageSigner.Tool -c Release
+      - run: python tools/golden/crosscheck.py dotnet McuImageSigner.Tool/bin/Release/net10.0/mcusign.dll
+
+  publish:
+    # Only for version tags, and only when both platforms and the cross-check pass.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, cross-check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v7
+        with:
+          name: package-ubuntu-latest
+          path: artifacts
+      - name: Check that the tag matches the package version
+        run: |
+          package="artifacts/mcusign.${GITHUB_REF_NAME#v}.nupkg"
+          if [ ! -f "$package" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the built package: $(ls artifacts)"
+            exit 1
+          fi
+          
+      # Get a short-lived NuGet API key
+      - name: NuGet login (OIDC → temp API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        run: >
+          dotnet nuget push "artifacts/mcusign.${GITHUB_REF_NAME#v}.nupkg"
+          --api-key ${{steps.login.outputs.NUGET_API_KEY}}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
