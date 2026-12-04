@@ -22,7 +22,7 @@ public static class Cli
         "--pad", "--confirm", "--max-sectors", "-M", "--overwrite-only", "--security-counter", "-s",
         "--boot-record", "--custom-tlv", "--pad-sig", "--endian", "-e", "--load-addr", "-L",
         "--rom-fixed", "-F", "--save-enctlv", "--erased-val", "-R", "--hex-addr", "-x",
-        "--public-key-format", "--fix-sig", "--fix-sig-pubkey", "--sig-out", "--vector-to-sign",
+        "--public-key-format",
     ];
 
     public static int Run(string[] args, CliEnvironment environment)
@@ -100,11 +100,52 @@ public static class Cli
         Option<string> maxAlign = new("--max-align") { Description = "Largest write size of both slots." };
         maxAlign.AcceptOnlyFromAmong("8", "16", "32");
 
+        Option<string> vectorToSign = new("--vector-to-sign")
+        {
+            Description = "Write to outfile the data to sign externally, digest or payload, instead of an image.",
+        };
+        vectorToSign.AcceptOnlyFromAmong("digest", "payload");
+        Option<string> fixSig = new("--fix-sig")
+        {
+            Description = "File with an externally made signature, base64 of DER or r||s.",
+        };
+        Option<string> fixSigPubkey = new("--fix-sig-pubkey") { Description = "PEM public key of --fix-sig." };
+        Option<string> sigOut = new("--sig-out") { Description = "File to write the signature to, base64 of DER." };
+
         Command command = new("sign", "Create a signed image.")
         {
             input, output, key, version, headerSize, slotSize, padHeader, align, maxAlign,
+            vectorToSign, fixSig, fixSigPubkey, sigOut,
         };
         command.Aliases.Add("create");
+
+        command.Validators.Add(result =>
+        {
+            bool hasKey = result.GetResult(key) is not null;
+            bool hasVector = result.GetResult(vectorToSign) is not null;
+            bool hasSignature = result.GetResult(fixSig) is not null;
+            bool hasPublicKey = result.GetResult(fixSigPubkey) is not null;
+            bool hasSignatureOutput = result.GetResult(sigOut) is not null;
+
+            if (hasSignature != hasPublicKey)
+            {
+                result.AddError("Please use '--fix-sig' and '--fix-sig-pubkey' together.");
+            }
+
+            if (hasSignature && hasKey)
+            {
+                result.AddError("Please use only one of '--key/-k' or '--fix-sig'.");
+            }
+
+            if (hasVector && (hasSignature || hasSignatureOutput))
+            {
+                result.AddError("'--vector-to-sign' cannot be used with '--fix-sig' or '--sig-out'.");
+            }
+            else if (hasSignatureOutput && !hasKey && !hasSignature)
+            {
+                result.AddError("'--sig-out' needs a signature, from '--key/-k' or '--fix-sig'.");
+            }
+        });
 
         command.SetAction(result =>
         {
@@ -124,11 +165,34 @@ public static class Cli
                 MaxAlign = max is null ? null : int.Parse(max, CultureInfo.InvariantCulture),
             };
 
-            string? keyPath = result.GetValue(key);
+            // With --fix-sig this is the public key, the validator rules out having both.
+            string? signaturePath = result.GetValue(fixSig);
+            string? keyPath = result.GetValue(signaturePath is null ? key : fixSigPubkey);
             using SigningKey? signingKey = keyPath is null ? null : LoadKey(keyPath, environment);
 
-            byte[] image = ImageSigner.Sign(File.ReadAllBytes(inputPath), options, signingKey);
+            PreparedImage prepared = ImageSigner.Prepare(File.ReadAllBytes(inputPath), options);
+            string? vector = result.GetValue(vectorToSign);
+
+            if (vector is not null)
+            {
+                ReadOnlyMemory<byte> data = vector == "digest" ? prepared.Digest : prepared.Payload;
+                File.WriteAllBytes(outputPath, data.Span);
+                return Success;
+            }
+
+            byte[]? signature = signaturePath is not null
+                ? EcdsaSignature.ToDer(ReadSignature(signaturePath))
+                : signingKey?.Sign(prepared.Payload.Span);
+            byte[] image = signature is null ? prepared.Complete() : prepared.Complete(signingKey!, signature);
             File.WriteAllBytes(outputPath, image);
+
+            string? signatureOutput = result.GetValue(sigOut);
+
+            if (signatureOutput is not null)
+            {
+                File.WriteAllText(signatureOutput, Convert.ToBase64String(signature!));
+            }
+
             return Success;
         });
 
@@ -277,6 +341,23 @@ public static class Cli
         });
 
         return command;
+    }
+
+    // Base64 or base64url, as the Azure CLI and the Azure REST API return signatures.
+    private static byte[] ReadSignature(string path)
+    {
+        string text = string.Concat(File.ReadAllText(path).Where(c => !char.IsWhiteSpace(c)))
+            .Replace('-', '+')
+            .Replace('_', '/');
+
+        try
+        {
+            return Convert.FromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '='));
+        }
+        catch (FormatException ex)
+        {
+            throw new McuImageException($"'{path}' does not contain a base64 signature.", ex);
+        }
     }
 
     private static SigningKey LoadKey(string path, CliEnvironment environment) =>

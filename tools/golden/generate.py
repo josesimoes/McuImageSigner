@@ -9,12 +9,14 @@ signatures are randomised, so signed outputs differ in the signature on every ru
 The keys written here exist only for tests. Never use them to sign firmware.
 """
 
+import base64
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from imgtool import imgtool_version
 
 FIXTURES = Path(__file__).resolve().parents[2] / "McuImageSigner.Tests" / "Fixtures"
@@ -75,6 +77,27 @@ def create_keys():
     write_text("getpub.c", (FIXTURES / "getpub.c").read_text())
 
 
+def external_signing(name, args, infile, outfile):
+    """Vectors for external signing, from the signature imgtool just wrote."""
+    key_at = args.index("--key")
+    args = args[:key_at] + args[key_at + 2:]
+
+    for vector in ("digest", "payload"):
+        imgtool(*args, "--vector-to-sign", vector, infile, f"{name}.{vector}.bin")
+
+    # The same signature as Azure Key Vault would return it.
+    der = base64.b64decode((FIXTURES / f"{name}.sig").read_bytes())
+    r, s = decode_dss_signature(der)
+    raw = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    (FIXTURES / f"{name}.rawsig").write_bytes(base64.b64encode(raw))
+
+    imgtool(*args, "--fix-sig", f"{name}.sig", "--fix-sig-pubkey", "test-key-public.pem",
+            infile, "fixed.out.bin")
+    if (FIXTURES / "fixed.out.bin").read_bytes() != (FIXTURES / outfile).read_bytes():
+        raise SystemExit(f"{name}: imgtool --fix-sig did not reproduce the image")
+    (FIXTURES / "fixed.out.bin").unlink()
+
+
 def main():
     if imgtool_version != "2.1.0":
         raise SystemExit(f"imgtool 2.1.0 is required, found {imgtool_version}")
@@ -102,9 +125,12 @@ def main():
         if key:
             args += ["--key", "test-key.pem"]
         (FIXTURES / outfile).unlink(missing_ok=True)
-        result = imgtool(*args, infile, outfile, check=not expect_error)
+        signature_args = ["--sig-out", f"{name}.sig"] if key else []
+        result = imgtool(*args, *signature_args, infile, outfile, check=not expect_error)
         if expect_error and result.returncode == 0:
             raise SystemExit(f"{name}: imgtool was expected to fail")
+        if key:
+            external_signing(name, args, infile, outfile)
 
         cases.append({
             "name": name, "input": infile,
