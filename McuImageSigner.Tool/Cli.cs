@@ -337,7 +337,14 @@ public static class Cli
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         }
 
-        using StreamWriter writer = new(path, options);
+        using FileStream stream = new(path, options);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(stream.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        using StreamWriter writer = new(stream);
         writer.Write(pem);
     }
 
