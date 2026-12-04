@@ -4,12 +4,18 @@ namespace McuImageSigner.Tests;
 public class KeyTests
 {
     [TestMethod]
-    [DataRow("test-key.pem", true)]
-    [DataRow("test-key-sec1.pem", true)]
-    [DataRow("test-key-public.pem", false)]
-    public void LoadsEveryPemForm(string file, bool isPrivate)
+    [DataRow("test-key.pem", "test-key.pem", true)]
+    [DataRow("test-key-sec1.pem", "test-key.pem", true)]
+    [DataRow("test-key-public.pem", "test-key.pem", false)]
+    [DataRow("rsa-key-pkcs1.pem", "rsa-key.pem", true)]
+    [DataRow("rsa-key-public.pem", "rsa-key.pem", false)]
+    [DataRow("rsa-key-pkcs1-public.pem", "rsa-key.pem", false)]
+    [DataRow("rsa3072-key-pkcs1.pem", "rsa3072-key.pem", true)]
+    [DataRow("rsa3072-key-public.pem", "rsa3072-key.pem", false)]
+    [DataRow("rsa3072-key-pkcs1-public.pem", "rsa3072-key.pem", false)]
+    public void LoadsEveryPemForm(string file, string referenceFile, bool isPrivate)
     {
-        using SigningKey reference = Fixtures.Key();
+        using SigningKey reference = Fixtures.Key(referenceFile);
         using SigningKey key = Fixtures.Key(file);
 
         Assert.AreEqual(isPrivate, key.HasPrivateKey);
@@ -17,20 +23,25 @@ public class KeyTests
     }
 
     [TestMethod]
-    public void LoadsKeyEncryptedByImgtool()
+    [DataRow("test-key")]
+    [DataRow("rsa-key")]
+    [DataRow("rsa3072-key")]
+    public void LoadsKeyEncryptedByImgtool(string name)
     {
-        using SigningKey reference = Fixtures.Key();
+        using SigningKey reference = Fixtures.Key($"{name}.pem");
         using SigningKey key = SigningKey.Load(
-            Fixtures.PathOf("test-key-encrypted.pem"), () => Fixtures.Manifest.Passphrase);
+            Fixtures.PathOf($"{name}-encrypted.pem"), () => Fixtures.Manifest.Passphrase);
 
         CollectionAssert.AreEqual(reference.PublicKey.ToArray(), key.PublicKey.ToArray());
         Assert.IsTrue(key.HasPrivateKey);
     }
 
     [TestMethod]
-    public void EncryptedKeyNeedsTheRightPassphrase()
+    [DataRow("test-key-encrypted.pem")]
+    [DataRow("rsa-key-encrypted.pem")]
+    public void EncryptedKeyNeedsTheRightPassphrase(string file)
     {
-        string path = Fixtures.PathOf("test-key-encrypted.pem");
+        string path = Fixtures.PathOf(file);
 
         McuImageException missing = Assert.ThrowsExactly<McuImageException>(() => SigningKey.Load(path));
         Assert.Contains("no passphrase", missing.Message);
@@ -40,7 +51,7 @@ public class KeyTests
     }
 
     [TestMethod]
-    [DataRow("rsa-key.pem", "RSA")]
+    [DataRow("rsa4096-key.pem", "RSA-4096")]
     [DataRow("ed25519-key.pem", "Ed25519")]
     [DataRow("p384-key.pem", "other than P-256")]
     public void RejectsOtherKeyTypes(string file, string expected)
@@ -51,15 +62,34 @@ public class KeyTests
     }
 
     [TestMethod]
-    [DataRow(null)]
-    [DataRow("secret")]
-    public void GeneratedKeyRoundTrips(string? passphrase)
+    [DataRow(KeyType.EcdsaP256, null)]
+    [DataRow(KeyType.EcdsaP256, "secret")]
+    [DataRow(KeyType.Rsa2048, null)]
+    [DataRow(KeyType.Rsa2048, "secret")]
+    [DataRow(KeyType.Rsa3072, null)]
+    public void GeneratedKeyRoundTrips(KeyType type, string? passphrase)
     {
-        using SigningKey key = SigningKey.Generate();
+        using SigningKey key = SigningKey.Generate(type);
         using SigningKey loaded = SigningKey.FromPem(key.ExportPrivateKeyPem(passphrase), () => passphrase);
 
+        Assert.AreEqual(type, loaded.Type);
         CollectionAssert.AreEqual(key.PublicKey.ToArray(), loaded.PublicKey.ToArray());
         Assert.IsTrue(loaded.Verify([1, 2, 3], loaded.Sign([1, 2, 3])));
+    }
+
+    [TestMethod]
+    [DataRow("rsa-key.pem", KeyType.Rsa2048, TlvType.Rsa2048)]
+    [DataRow("rsa3072-key.pem", KeyType.Rsa3072, TlvType.Rsa3072)]
+    public void RsaSignaturesHaveNoPadding(string file, KeyType type, TlvType signatureType)
+    {
+        using SigningKey key = Fixtures.Key(file);
+        byte[] signature = key.Sign([1, 2, 3]);
+
+        Assert.AreEqual(type, key.Type);
+        Assert.AreEqual(signatureType, key.SignatureType);
+        Assert.IsTrue(key.Verify([1, 2, 3], signature));
+        Assert.IsFalse(key.Verify([1, 2, 3], [.. signature, 0]));
+        Assert.IsFalse(key.Verify([1, 2, 4], signature));
     }
 
     [TestMethod]

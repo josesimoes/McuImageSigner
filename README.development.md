@@ -30,8 +30,9 @@ dotnet tool install mcusign --tool-path artifacts/tool --source artifacts --vers
 
 The tests compare against golden vectors in `McuImageSigner.Tests/Fixtures`, made with imgtool
 2.1.0, including those for external signing: the digest and payload to sign, and each signature as
-DER (`.sig`) and r||s (`.rawsig`). The keys there are for tests only, never sign firmware with them. To regenerate the vectors,
-or to check both tools against each other (the latter needs a Release build):
+imgtool writes it (`.sig`: DER for ECDSA, the PSS signature for RSA) and, for ECDSA, as r||s
+(`.rawsig`). The keys there are for tests only, never sign firmware with them. To regenerate the
+vectors, or to check both tools against each other (the latter needs a Release build):
 
 ```bash
 pip install -r tools/golden/requirements.txt

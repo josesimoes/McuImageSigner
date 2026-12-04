@@ -78,7 +78,7 @@ public sealed class CliTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow("rsa-key.pem")]
+    [DataRow("rsa4096-key.pem")]
     [DataRow("ed25519-key.pem")]
     [DataRow("p384-key.pem")]
     public void OtherKeyTypesAreRejected(string key)
@@ -86,7 +86,7 @@ public sealed class CliTests : IDisposable
         Result result = Sign("-k", Fixture(key));
 
         Assert.AreEqual(Cli.Failure, result.Code);
-        Assert.Contains("Only ECDSA P-256 is supported", result.Error);
+        Assert.Contains("Only ECDSA P-256, RSA-2048 and RSA-3072 are supported", result.Error);
     }
 
     [TestMethod]
@@ -214,7 +214,49 @@ public sealed class CliTests : IDisposable
         Assert.AreEqual(Cli.Failure, Run("keygen", "-k", Temp("other.pem"), "-t", "ecdsa-p256", "-p").Code);
         Assert.IsFalse(File.Exists(Temp("other.pem")));
 
-        Assert.AreEqual(Cli.UsageError, Run("keygen", "-k", Temp("rsa.pem"), "-t", "rsa-2048").Code);
+        Assert.AreEqual(Cli.UsageError, Run("keygen", "-k", Temp("rsa.pem"), "-t", "rsa-4096").Code);
+    }
+
+    [TestMethod]
+    [DataRow("rsa-2048", "rsa_pub_key_len = 270;")]
+    [DataRow("rsa-3072", "rsa_pub_key_len = 398;")]
+    public void RsaKeysFromKeyGenSignAndVerify(string type, string length)
+    {
+        string key = Temp("key.pem");
+        Result keygen = Run("keygen", "-k", key, "-t", type);
+        Assert.AreEqual(Cli.Success, keygen.Code, keygen.Error);
+
+        Result source = Run("getpub", "-k", key);
+        Assert.Contains(length, source.Out);
+
+        Result sign = Sign("-k", key);
+        Assert.AreEqual(Cli.Success, sign.Code, sign.Error);
+
+        Result verify = Run("verify", "-k", key, Temp("out.bin"));
+        Assert.AreEqual(Cli.Success, verify.Code, verify.Error);
+
+        foreach (string other in new[] { "test-key.pem", "rsa-other-key.pem" })
+        {
+            Result wrongKey = Run("verify", "-k", Fixture(other), Temp("out.bin"));
+            Assert.AreEqual(Cli.Failure, wrongKey.Code);
+            Assert.Contains("No signature found", wrongKey.Error);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("rsa2048-h200-a4")]
+    [DataRow("rsa3072-h200-a4")]
+    public void SignsWithAnExternalRsaSignature(string name)
+    {
+        GoldenCase golden = Fixtures.Manifest.Cases.Single(c => c.Name == name);
+
+        Result result = External(
+            name, "--fix-sig", Fixture($"{name}.sig"), "--fix-sig-pubkey", Fixture(golden.PublicKey!),
+            "--sig-out", Temp("out.sig"), Temp("out.bin"));
+
+        Assert.AreEqual(Cli.Success, result.Code, result.Error);
+        CollectionAssert.AreEqual(Fixtures.Bytes(golden.Expected!), File.ReadAllBytes(Temp("out.bin")));
+        Assert.AreEqual(File.ReadAllText(Fixture($"{name}.sig")), File.ReadAllText(Temp("out.sig")));
     }
 
     [TestMethod]
@@ -321,6 +363,7 @@ public sealed class CliTests : IDisposable
     [DataRow("test-key-public.pem", "not base64!", "base64 signature")]
     [DataRow("test-key-public.pem", "", "Not an ECDSA P-256 signature")]
     [DataRow("p384-key.pem", null, "Only ECDSA P-256")]
+    [DataRow("rsa-key-public.pem", null, "Not an RSA-2048 signature")]
     public void BadExternalSignaturesWriteNothing(string key, string? signature, string expected)
     {
         File.WriteAllText(Temp("in.sig"), signature ?? File.ReadAllText(Fixture("h200-a4.rawsig")));

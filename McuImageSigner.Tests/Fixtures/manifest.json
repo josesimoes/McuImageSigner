@@ -12,7 +12,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "h20-a32",
@@ -24,7 +24,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "h200-a4",
@@ -36,7 +36,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "h200-a32",
@@ -48,7 +48,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "h400-a4",
@@ -60,7 +60,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "h400-a32",
@@ -72,7 +72,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "no-pad-header",
@@ -84,7 +84,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": false,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "unsigned",
@@ -96,7 +96,7 @@
       "version": "1.2.3+4",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": false
+      "key": null
     },
     {
       "name": "version-major-only",
@@ -108,7 +108,7 @@
       "version": "7",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "version-no-build",
@@ -120,7 +120,7 @@
       "version": "1.2.3",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "version-maximum",
@@ -132,7 +132,7 @@
       "version": "255.255.65535+4294967295",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "align1",
@@ -144,7 +144,7 @@
       "version": "1.0.0",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "align8",
@@ -156,7 +156,7 @@
       "version": "1.0.0",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "max-align16",
@@ -168,7 +168,7 @@
       "version": "1.0.0",
       "slotSize": 131072,
       "padHeader": true,
-      "signed": true
+      "key": "test-key.pem"
     },
     {
       "name": "slot-a4-exact",
@@ -180,7 +180,7 @@
       "version": "1.0.0",
       "slotSize": 3157,
       "padHeader": true,
-      "signed": false
+      "key": null
     },
     {
       "name": "slot-a4-plus1",
@@ -192,7 +192,7 @@
       "version": "1.0.0",
       "slotSize": 3158,
       "padHeader": true,
-      "signed": false
+      "key": null
     },
     {
       "name": "slot-a4-minus1",
@@ -204,7 +204,7 @@
       "version": "1.0.0",
       "slotSize": 3156,
       "padHeader": true,
-      "signed": false
+      "key": null
     },
     {
       "name": "slot-a32-exact",
@@ -216,7 +216,7 @@
       "version": "1.0.0",
       "slotSize": 14021,
       "padHeader": true,
-      "signed": false
+      "key": null
     },
     {
       "name": "slot-a32-plus1",
@@ -228,7 +228,7 @@
       "version": "1.0.0",
       "slotSize": 14022,
       "padHeader": true,
-      "signed": false
+      "key": null
     },
     {
       "name": "slot-a32-minus1",
@@ -240,7 +240,127 @@
       "version": "1.0.0",
       "slotSize": 14020,
       "padHeader": true,
-      "signed": false
+      "key": null
+    },
+    {
+      "name": "rsa2048-h200-a4",
+      "input": "rsa2048-h200-a4.in.bin",
+      "expected": "rsa2048-h200-a4.signed.bin",
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.2.3+4",
+      "slotSize": 131072,
+      "padHeader": true,
+      "key": "rsa-key.pem"
+    },
+    {
+      "name": "rsa2048-h20-a32",
+      "input": "rsa2048-h20-a32.in.bin",
+      "expected": "rsa2048-h20-a32.signed.bin",
+      "headerSize": 32,
+      "align": 32,
+      "maxAlign": null,
+      "version": "1.2.3+4",
+      "slotSize": 131072,
+      "padHeader": true,
+      "key": "rsa-key.pem"
+    },
+    {
+      "name": "rsa2048-no-pad-header",
+      "input": "rsa2048-no-pad-header.in.bin",
+      "expected": "rsa2048-no-pad-header.signed.bin",
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.2.3+4",
+      "slotSize": 131072,
+      "padHeader": false,
+      "key": "rsa-key.pem"
+    },
+    {
+      "name": "rsa2048-slot-exact",
+      "input": "rsa2048-slot-exact.in.bin",
+      "expected": "rsa2048-slot-exact.signed.bin",
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.0.0",
+      "slotSize": 3453,
+      "padHeader": true,
+      "key": "rsa-key.pem"
+    },
+    {
+      "name": "rsa2048-slot-minus1",
+      "input": "rsa2048-slot-minus1.in.bin",
+      "expected": null,
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.0.0",
+      "slotSize": 3452,
+      "padHeader": true,
+      "key": "rsa-key.pem"
+    },
+    {
+      "name": "rsa3072-h200-a4",
+      "input": "rsa3072-h200-a4.in.bin",
+      "expected": "rsa3072-h200-a4.signed.bin",
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.2.3+4",
+      "slotSize": 131072,
+      "padHeader": true,
+      "key": "rsa3072-key.pem"
+    },
+    {
+      "name": "rsa3072-h20-a32",
+      "input": "rsa3072-h20-a32.in.bin",
+      "expected": "rsa3072-h20-a32.signed.bin",
+      "headerSize": 32,
+      "align": 32,
+      "maxAlign": null,
+      "version": "1.2.3+4",
+      "slotSize": 131072,
+      "padHeader": true,
+      "key": "rsa3072-key.pem"
+    },
+    {
+      "name": "rsa3072-no-pad-header",
+      "input": "rsa3072-no-pad-header.in.bin",
+      "expected": "rsa3072-no-pad-header.signed.bin",
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.2.3+4",
+      "slotSize": 131072,
+      "padHeader": false,
+      "key": "rsa3072-key.pem"
+    },
+    {
+      "name": "rsa3072-slot-exact",
+      "input": "rsa3072-slot-exact.in.bin",
+      "expected": "rsa3072-slot-exact.signed.bin",
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.0.0",
+      "slotSize": 3581,
+      "padHeader": true,
+      "key": "rsa3072-key.pem"
+    },
+    {
+      "name": "rsa3072-slot-minus1",
+      "input": "rsa3072-slot-minus1.in.bin",
+      "expected": null,
+      "headerSize": 512,
+      "align": 4,
+      "maxAlign": null,
+      "version": "1.0.0",
+      "slotSize": 3580,
+      "padHeader": true,
+      "key": "rsa3072-key.pem"
     }
   ],
   "versions": {

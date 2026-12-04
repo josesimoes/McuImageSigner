@@ -11,8 +11,14 @@ public enum TlvType : byte
     /// <summary>SHA-256 of header, image and protected TLVs.</summary>
     Sha256 = 0x10,
 
+    /// <summary>RSA-2048 PSS signature.</summary>
+    Rsa2048 = 0x20,
+
     /// <summary>DER encoded ECDSA signature.</summary>
     EcdsaSignature = 0x22,
+
+    /// <summary>RSA-3072 PSS signature.</summary>
+    Rsa3072 = 0x23,
 }
 
 /// <summary>A TLV record.</summary>

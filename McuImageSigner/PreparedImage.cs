@@ -39,14 +39,16 @@ public sealed class PreparedImage
 
     /// <summary>Creates an image with a signature made elsewhere, after checking it.</summary>
     /// <param name="publicKey">Key the signature must verify against.</param>
-    /// <param name="signature">DER or r||s signature of <see cref="Payload"/>.</param>
+    /// <param name="signature">
+    /// Signature of <see cref="Payload"/>: DER or r||s for ECDSA, the PSS signature for RSA.
+    /// </param>
     public byte[] Complete(SigningKey publicKey, ReadOnlySpan<byte> signature)
     {
         ArgumentNullException.ThrowIfNull(publicKey);
 
-        byte[] der = EcdsaSignature.ToDer(signature);
+        byte[] value = publicKey.NormalizeSignature(signature);
 
-        if (!publicKey.Verify(_payload, der))
+        if (!publicKey.Verify(_payload, value))
         {
             throw new McuImageException(
                 "The signature does not verify with the public key. Check the key, and that the input " +
@@ -56,7 +58,7 @@ public sealed class PreparedImage
         return Build(
         [
             new Tlv(TlvType.KeyHash, publicKey.PublicKeyHash),
-            new Tlv(TlvType.EcdsaSignature, der),
+            new Tlv(publicKey.SignatureType, value),
         ]);
     }
 

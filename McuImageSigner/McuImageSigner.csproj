@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>A .NET library version of the image signing part of MCUboot's Python imgtool, with no package dependencies. It supports creating images signed with ECDSA P-256 (or hash only), with a local key or an externally made signature, verifying them, checking slot size limits, loading and generating PEM keys, and exporting the public key as C source. Output matches imgtool 2.1.0, apart from the randomised signature. RSA, P-384, Ed25519, encryption, dependencies and compression are not supported.</Description>
+    <Description>A .NET library version of the image signing part of MCUboot's Python imgtool, with no package dependencies. It supports creating images signed with ECDSA P-256, RSA-2048 or RSA-3072 (or hash only), with a local key or an externally made signature, verifying them, checking slot size limits, loading and generating PEM keys, and exporting the public key as C source. Output matches imgtool 2.1.0, apart from the randomised signature. P-384, Ed25519, encryption, dependencies and compression are not supported.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

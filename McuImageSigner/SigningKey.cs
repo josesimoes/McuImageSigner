@@ -4,45 +4,68 @@ using System.Text;
 
 namespace McuImageSigner;
 
-/// <summary>An ECDSA P-256 key, private or public only, as imgtool reads and writes it.</summary>
-public sealed class SigningKey : IDisposable
+/// <summary>Key types that can sign MCUboot images.</summary>
+public enum KeyType
 {
-    private const int P256SpkiLength = 91;
+    /// <summary>ECDSA on curve P-256.</summary>
+    EcdsaP256,
 
-    // DER of SubjectPublicKeyInfo for an uncompressed P-256 point, up to the 0x04 point marker.
-    private static readonly byte[] P256SpkiPrefix = Convert.FromHexString(
-        "3059301306072A8648CE3D020106082A8648CE3D03010703420004");
+    /// <summary>RSA with a 2048 bit modulus.</summary>
+    Rsa2048,
 
-    private readonly ECDsa _ecdsa;
+    /// <summary>RSA with a 3072 bit modulus.</summary>
+    Rsa3072,
+}
+
+/// <summary>
+/// An ECDSA P-256, RSA-2048 or RSA-3072 key, private or public only, as imgtool reads and writes it.
+/// </summary>
+public abstract class SigningKey : IDisposable
+{
+    private readonly AsymmetricAlgorithm _algorithm;
     private readonly byte[] _publicKey;
 
-    private SigningKey(ECDsa ecdsa, bool hasPrivateKey)
+    private protected SigningKey(
+        AsymmetricAlgorithm algorithm, KeyType type, byte[] publicKey, bool hasPrivateKey)
     {
-        _ecdsa = ecdsa;
+        _algorithm = algorithm;
+        _publicKey = publicKey;
+        Type = type;
         HasPrivateKey = hasPrivateKey;
-        _publicKey = ecdsa.ExportSubjectPublicKeyInfo();
-
-        if (_publicKey.Length != P256SpkiLength || !_publicKey.AsSpan().StartsWith(P256SpkiPrefix))
-        {
-            ecdsa.Dispose();
-            throw Unsupported("an elliptic curve other than P-256");
-        }
     }
+
+    /// <summary>Algorithm and size of the key.</summary>
+    public KeyType Type { get; }
 
     /// <summary>Whether this key can sign.</summary>
     public bool HasPrivateKey { get; }
 
-    /// <summary>The public key in DER SubjectPublicKeyInfo form, as embedded in MCUboot.</summary>
+    /// <summary>
+    /// The public key as embedded in MCUboot, in DER: SubjectPublicKeyInfo for ECDSA, PKCS#1
+    /// RSAPublicKey for RSA.
+    /// </summary>
     public ReadOnlyMemory<byte> PublicKey => _publicKey;
 
     /// <summary>SHA-256 of <see cref="PublicKey"/>, the value of the KEYHASH TLV.</summary>
     public byte[] PublicKeyHash => SHA256.HashData(_publicKey);
 
+    /// <summary>Type of the TLV that holds a signature made with this key.</summary>
+    public abstract TlvType SignatureType { get; }
+
+    // Start of the C identifiers imgtool uses for the public key.
+    private protected abstract string CName { get; }
+
     /// <summary>Generates a new key pair.</summary>
-    public static SigningKey Generate() => new(ECDsa.Create(ECCurve.NamedCurves.nistP256), true);
+    public static SigningKey Generate(KeyType type = KeyType.EcdsaP256) => type switch
+    {
+        KeyType.EcdsaP256 => new EcdsaKey(ECDsa.Create(ECCurve.NamedCurves.nistP256), true),
+        KeyType.Rsa2048 => new RsaKey(RSA.Create(2048), true),
+        KeyType.Rsa3072 => new RsaKey(RSA.Create(3072), true),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
 
     /// <summary>Loads a PEM key file.</summary>
-    /// <param name="path">SEC1, PKCS#8, encrypted PKCS#8 or public key PEM file.</param>
+    /// <param name="path">SEC1, PKCS#1, PKCS#8, encrypted PKCS#8 or public key PEM file.</param>
     /// <param name="passphrase">Called only when the key is encrypted.</param>
     public static SigningKey Load(string path, Func<string?>? passphrase = null) =>
         FromPem(File.ReadAllText(path), passphrase);
@@ -70,20 +93,24 @@ public sealed class SigningKey : IDisposable
                     continue;
 
                 case "PRIVATE KEY":
+                    return Import(block, null, true, CreateEcdsa, CreateRsa);
+
                 case "EC PRIVATE KEY":
-                    return Import(block, null, true);
+                    return Import(block, null, true, CreateEcdsa);
+
+                case "RSA PRIVATE KEY":
+                    return Import(block, null, true, CreateRsa);
 
                 case "ENCRYPTED PRIVATE KEY":
                     string secret = passphrase?.Invoke()
                         ?? throw new McuImageException("The key is encrypted and no passphrase was provided.");
-                    return Import(block, secret, true);
+                    return Import(block, secret, true, CreateEcdsa, CreateRsa);
 
                 case "PUBLIC KEY":
-                    return Import(block, null, false);
+                    return Import(block, null, false, CreateEcdsa, CreateRsa);
 
-                case "RSA PRIVATE KEY":
                 case "RSA PUBLIC KEY":
-                    throw Unsupported("RSA");
+                    return Import(block, null, false, CreateRsa);
 
                 default:
                     throw new McuImageException($"Unsupported PEM block '{label}'.");
@@ -93,7 +120,10 @@ public sealed class SigningKey : IDisposable
         throw new McuImageException("No PEM encoded key found.");
     }
 
-    /// <summary>Signs the data with SHA-256, returning a DER signature.</summary>
+    /// <summary>
+    /// Signs the data with SHA-256: a DER signature for ECDSA, a PSS signature with a 32 byte salt
+    /// for RSA.
+    /// </summary>
     public byte[] Sign(ReadOnlySpan<byte> data)
     {
         if (!HasPrivateKey)
@@ -101,23 +131,17 @@ public sealed class SigningKey : IDisposable
             throw new McuImageException("Signing requires a private key, but this is a public key.");
         }
 
-        return _ecdsa.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        return SignData(data);
     }
 
-    /// <summary>Verifies a DER signature, ignoring the zero padding older images carry.</summary>
-    public bool Verify(ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
-    {
-        if (signature.Length < 2 || signature[1] + 2 > signature.Length)
-        {
-            return false;
-        }
+    /// <summary>Verifies a signature of the data.</summary>
+    public abstract bool Verify(ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature);
 
-        return _ecdsa.VerifyData(
-            data,
-            signature[..(signature[1] + 2)],
-            HashAlgorithmName.SHA256,
-            DSASignatureFormat.Rfc3279DerSequence);
-    }
+    /// <summary>
+    /// Returns a signature made elsewhere in the form MCUboot images carry. For ECDSA see
+    /// <see cref="EcdsaSignature.ToDer"/>; an RSA signature is only checked for its length.
+    /// </summary>
+    public abstract byte[] NormalizeSignature(ReadOnlySpan<byte> signature);
 
     /// <summary>Returns the private key as unencrypted or encrypted PKCS#8 PEM.</summary>
     public string ExportPrivateKeyPem(string? passphrase = null)
@@ -128,8 +152,8 @@ public sealed class SigningKey : IDisposable
         }
 
         string pem = passphrase is null
-            ? _ecdsa.ExportPkcs8PrivateKeyPem()
-            : _ecdsa.ExportEncryptedPkcs8PrivateKeyPem(
+            ? _algorithm.ExportPkcs8PrivateKeyPem()
+            : _algorithm.ExportEncryptedPkcs8PrivateKeyPem(
                 passphrase,
                 new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 100_000));
 
@@ -141,7 +165,7 @@ public sealed class SigningKey : IDisposable
     {
         StringBuilder text = new();
         text.Append("/* Autogenerated by imgtool.py, do not edit. */\n");
-        text.Append("const unsigned char ecdsa_pub_key[] = {");
+        text.Append($"const unsigned char {CName}_pub_key[] = {{");
 
         for (int i = 0; i < _publicKey.Length; i++)
         {
@@ -150,61 +174,77 @@ public sealed class SigningKey : IDisposable
         }
 
         text.Append("\n};\n");
-        text.Append($"const unsigned int ecdsa_pub_key_len = {_publicKey.Length};\n");
+        text.Append($"const unsigned int {CName}_pub_key_len = {_publicKey.Length};\n");
         return text.ToString();
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _ecdsa.Dispose();
-
-    private static SigningKey Import(string pem, string? passphrase, bool isPrivate)
+    public void Dispose()
     {
-        ECDsa ecdsa = ECDsa.Create();
-
-        try
-        {
-            if (passphrase is null)
-            {
-                ecdsa.ImportFromPem(pem);
-            }
-            else
-            {
-                ecdsa.ImportFromEncryptedPem(pem, passphrase);
-            }
-        }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-        {
-            ecdsa.Dispose();
-
-            string? other = DescribeAlgorithm(pem, passphrase);
-
-            if (other is not null)
-            {
-                throw Unsupported(other);
-            }
-
-            throw new McuImageException(
-                passphrase is null
-                    ? "The key could not be read."
-                    : "The key could not be read: wrong passphrase or unsupported key type.",
-                ex);
-        }
-
-        return new SigningKey(ecdsa, isPrivate);
+        _algorithm.Dispose();
+        GC.SuppressFinalize(this);
     }
 
-    // Names the algorithm of a key that is not an EC key, for a clear error message.
-    private static string? DescribeAlgorithm(string pem, string? passphrase)
+    private protected static McuImageException Unsupported(string what) =>
+        new($"Unsupported key: {what}. Only ECDSA P-256, RSA-2048 and RSA-3072 are supported.");
+
+    // Hashes and signs; the caller has checked that there is a private key.
+    private protected abstract byte[] SignData(ReadOnlySpan<byte> data);
+
+    // Tries each algorithm the PEM block can hold.
+    private static SigningKey Import(
+        string pem, string? passphrase, bool isPrivate, params ReadOnlySpan<Func<AsymmetricAlgorithm>> algorithms)
+    {
+        Exception? cause = null;
+
+        foreach (Func<AsymmetricAlgorithm> create in algorithms)
+        {
+            AsymmetricAlgorithm algorithm = create();
+
+            try
+            {
+                if (passphrase is null)
+                {
+                    algorithm.ImportFromPem(pem);
+                }
+                else
+                {
+                    algorithm.ImportFromEncryptedPem(pem, passphrase);
+                }
+            }
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+            {
+                algorithm.Dispose();
+                cause = ex;
+                continue;
+            }
+
+            return algorithm is RSA rsa ? new RsaKey(rsa, isPrivate) : new EcdsaKey((ECDsa)algorithm, isPrivate);
+        }
+
+        string? other = passphrase is null ? DescribeAlgorithm(pem) : null;
+
+        if (other is not null)
+        {
+            throw Unsupported(other);
+        }
+
+        throw new McuImageException(
+            passphrase is null
+                ? "The key could not be read."
+                : "The key could not be read: wrong passphrase or unsupported key type.",
+            cause!);
+    }
+
+    private static ECDsa CreateEcdsa() => ECDsa.Create();
+
+    private static RSA CreateRsa() => RSA.Create();
+
+    // Names the algorithm of a key that is neither EC nor RSA, for a clear error message.
+    private static string? DescribeAlgorithm(string pem)
     {
         try
         {
-            if (passphrase is not null)
-            {
-                using RSA rsa = RSA.Create();
-                rsa.ImportFromEncryptedPem(pem, passphrase);
-                return "RSA";
-            }
-
             PemFields fields = PemEncoding.Find(pem);
             byte[] der = Convert.FromBase64String(pem[fields.Base64Data]);
             AsnReader outer = new AsnReader(der, AsnEncodingRules.DER).ReadSequence();
@@ -217,7 +257,7 @@ public sealed class SigningKey : IDisposable
 
             return outer.ReadSequence().ReadObjectIdentifier() switch
             {
-                "1.2.840.113549.1.1.1" => "RSA",
+                "1.2.840.113549.1.1.10" => "RSA-PSS",
                 "1.3.101.112" => "Ed25519",
                 "1.3.101.110" => "X25519",
                 _ => null,
@@ -229,7 +269,4 @@ public sealed class SigningKey : IDisposable
             return null;
         }
     }
-
-    private static McuImageException Unsupported(string what) =>
-        new($"Unsupported key: {what}. Only ECDSA P-256 is supported.");
 }

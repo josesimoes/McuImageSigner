@@ -4,8 +4,9 @@
     pip install -r tools/golden/requirements.txt
     python tools/golden/generate.py
 
-Inputs are deterministic and the test keys are reused when present. ECDSA
-signatures are randomised, so signed outputs differ in the signature on every run.
+Inputs are deterministic and the test keys are reused when present. ECDSA and
+RSA-PSS signatures are randomised, so signed outputs differ in the signature on
+every run.
 The keys written here exist only for tests. Never use them to sign firmware.
 """
 
@@ -21,6 +22,7 @@ from imgtool import imgtool_version
 
 FIXTURES = Path(__file__).resolve().parents[2] / "McuImageSigner.Tests" / "Fixtures"
 PASSPHRASE = "golden-test-passphrase"
+RSA_KEYS = {2048: "rsa-key.pem", 3072: "rsa3072-key.pem"}
 
 
 def imgtool(*args, check=True):
@@ -45,10 +47,16 @@ def write_text(name, text):
     (FIXTURES / name).write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
 
 
+def getpub(key, output):
+    imgtool("getpub", "-k", key, "--lang", "c", "-o", output)
+    write_text(output, (FIXTURES / output).read_text())
+
+
 def create_keys():
     # imgtool prompts for the passphrase, so the encrypted copy is made with
     # the same library call imgtool uses.
     from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
     from imgtool import keys
 
     if not (FIXTURES / "test-key.pem").exists():
@@ -57,8 +65,15 @@ def create_keys():
         imgtool("keygen", "-k", "other-key.pem", "-t", "ecdsa-p256")
     if not (FIXTURES / "p384-key.pem").exists():
         imgtool("keygen", "-k", "p384-key.pem", "-t", "ecdsa-p384")
-    if not (FIXTURES / "rsa-key.pem").exists():
-        imgtool("keygen", "-k", "rsa-key.pem", "-t", "rsa-2048")
+    for name, size in (("rsa-key.pem", 2048), ("rsa-other-key.pem", 2048), ("rsa3072-key.pem", 3072)):
+        if not (FIXTURES / name).exists():
+            imgtool("keygen", "-k", name, "-t", f"rsa-{size}")
+    # A size imgtool refuses to generate or load.
+    if not (FIXTURES / "rsa4096-key.pem").exists():
+        large = rsa.generate_private_key(public_exponent=65537, key_size=4096)
+        (FIXTURES / "rsa4096-key.pem").write_bytes(large.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
     if not (FIXTURES / "ed25519-key.pem").exists():
         imgtool("keygen", "-k", "ed25519-key.pem", "-t", "ed25519")
 
@@ -73,25 +88,42 @@ def create_keys():
     (FIXTURES / "test-key-sec1.pem").write_bytes(sec1)
     (FIXTURES / "test-key-public.pem").write_bytes(key.get_public_pem())
 
-    imgtool("getpub", "-k", "test-key.pem", "--lang", "c", "-o", "getpub.c")
-    write_text("getpub.c", (FIXTURES / "getpub.c").read_text())
+    getpub("test-key.pem", "getpub.c")
+
+    for size, name in RSA_KEYS.items():
+        stem = name.removesuffix(".pem")
+        key = keys.load(str(FIXTURES / name))
+        public = key.key.public_key()
+        if not (FIXTURES / f"{stem}-encrypted.pem").exists():
+            key.export_private(str(FIXTURES / f"{stem}-encrypted.pem"), passwd=PASSPHRASE.encode())
+        (FIXTURES / f"{stem}-pkcs1.pem").write_bytes(key.key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+            serialization.NoEncryption()))
+        (FIXTURES / f"{stem}-pkcs1-public.pem").write_bytes(public.public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.PKCS1))
+        (FIXTURES / f"{stem}-public.pem").write_bytes(key.get_public_pem())
+        getpub(name, f"getpub-rsa{size}.c")
 
 
 def external_signing(name, args, infile, outfile):
     """Vectors for external signing, from the signature imgtool just wrote."""
     key_at = args.index("--key")
+    key = args[key_at + 1]
+    public = key.removesuffix(".pem") + "-public.pem"
     args = args[:key_at] + args[key_at + 2:]
 
     for vector in ("digest", "payload"):
         imgtool(*args, "--vector-to-sign", vector, infile, f"{name}.{vector}.bin")
 
-    # The same signature as Azure Key Vault would return it.
-    der = base64.b64decode((FIXTURES / f"{name}.sig").read_bytes())
-    r, s = decode_dss_signature(der)
-    raw = r.to_bytes(32, "big") + s.to_bytes(32, "big")
-    (FIXTURES / f"{name}.rawsig").write_bytes(base64.b64encode(raw))
+    # The same ECDSA signature as Azure Key Vault would return it. An RSA
+    # signature has only one form.
+    if key == "test-key.pem":
+        der = base64.b64decode((FIXTURES / f"{name}.sig").read_bytes())
+        r, s = decode_dss_signature(der)
+        raw = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+        (FIXTURES / f"{name}.rawsig").write_bytes(base64.b64encode(raw))
 
-    imgtool(*args, "--fix-sig", f"{name}.sig", "--fix-sig-pubkey", "test-key-public.pem",
+    imgtool(*args, "--fix-sig", f"{name}.sig", "--fix-sig-pubkey", public,
             infile, "fixed.out.bin")
     if (FIXTURES / "fixed.out.bin").read_bytes() != (FIXTURES / outfile).read_bytes():
         raise SystemExit(f"{name}: imgtool --fix-sig did not reproduce the image")
@@ -108,7 +140,7 @@ def main():
     cases = []
 
     def case(name, header, align, version, slot, body=1021, pad_header=True,
-             key=True, max_align=None, expect_error=False):
+             key="test-key.pem", max_align=None, expect_error=False):
         infile = f"{name}.in.bin"
         outfile = f"{name}.signed.bin"
         data = payload(body)
@@ -123,13 +155,13 @@ def main():
         if max_align is not None:
             args += ["--max-align", max_align]
         if key:
-            args += ["--key", "test-key.pem"]
+            args += ["--key", key]
         (FIXTURES / outfile).unlink(missing_ok=True)
         signature_args = ["--sig-out", f"{name}.sig"] if key else []
         result = imgtool(*args, *signature_args, infile, outfile, check=not expect_error)
         if expect_error and result.returncode == 0:
             raise SystemExit(f"{name}: imgtool was expected to fail")
-        if key:
+        if key and not expect_error:
             external_signing(name, args, infile, outfile)
 
         cases.append({
@@ -137,7 +169,7 @@ def main():
             "expected": None if expect_error else outfile,
             "headerSize": header, "align": align, "maxAlign": max_align,
             "version": version, "slotSize": slot, "padHeader": pad_header,
-            "signed": key,
+            "key": key,
         })
 
     for header in (0x20, 0x200, 0x400):
@@ -145,7 +177,7 @@ def main():
             case(f"h{header:x}-a{align}", header, align, "1.2.3+4", 0x20000)
 
     case("no-pad-header", 0x200, 4, "1.2.3+4", 0x20000, pad_header=False)
-    case("unsigned", 0x200, 4, "1.2.3+4", 0x20000, key=False)
+    case("unsigned", 0x200, 4, "1.2.3+4", 0x20000, key=None)
     case("version-major-only", 0x20, 4, "7", 0x20000)
     case("version-no-build", 0x20, 4, "1.2.3", 0x20000)
     case("version-maximum", 0x20, 4, "255.255.65535+4294967295", 0x20000)
@@ -162,7 +194,18 @@ def main():
                                    ("plus1", exact + 1, False),
                                    ("minus1", exact - 1, True)):
             case(f"slot-a{align}-{label}", 0x200, align, "1.0.0", slot,
-                 key=False, expect_error=fails)
+                 key=None, expect_error=fails)
+
+    for size, key in RSA_KEYS.items():
+        prefix = f"rsa{size}"
+        case(f"{prefix}-h200-a4", 0x200, 4, "1.2.3+4", 0x20000, key=key)
+        case(f"{prefix}-h20-a32", 0x20, 32, "1.2.3+4", 0x20000, key=key)
+        case(f"{prefix}-no-pad-header", 0x200, 4, "1.2.3+4", 0x20000, pad_header=False, key=key)
+
+        # An RSA signature has a fixed length, so the boundary is exact when signed too.
+        exact = 0x200 + 1021 + 4 + 36 + 36 + 4 + size // 8 + 128 * 3 * 4 + 8 * 4 + 16
+        for label, slot, fails in (("exact", exact, False), ("minus1", exact - 1, True)):
+            case(f"{prefix}-slot-{label}", 0x200, 4, "1.0.0", slot, key=key, expect_error=fails)
 
     versions = {}
     for text in ["0", "1", "1.2", "1.2.3", "1.2.3+4", "0.0.0+0", "255.255.65535+4294967295",
