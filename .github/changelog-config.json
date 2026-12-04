@@ -1,0 +1,52 @@
+{
+    "categories": [
+        {
+            "title": "## ⚠️ Breaking Changes",
+            "labels": [
+                "breaking-changes"
+            ]
+        },
+        {
+            "title": "## New Features and enhancements",
+            "labels": [
+                "enhancement"
+            ]
+        },
+        {
+            "title": "## Bug Fixes",
+            "labels": [
+                "bug"
+            ]
+        },
+        {
+            "title": "## Accessibility",
+            "labels": [
+                "accessibility"
+            ]
+        },
+        {
+            "title": "## Documentation",
+            "labels": [
+                "documentation"
+            ]
+        },
+        {
+            "title": "## Build and CI/CD",
+            "labels": [
+                "configuration-ci-cd"
+            ]
+        }
+    ],
+    "sort": "ASC",
+    "template": "#{{CHANGELOG}}\n\n<details>\n<summary>Other changes</summary>\n\n#{{UNCATEGORIZED}}\n</details>\n\n**Full Changelog:** #{{RELEASE_DIFF}}",
+    "pr_template": "* #{{TITLE}} by @#{{AUTHOR}} in ##{{NUMBER}}",
+    "empty_template": "- no changes",
+    "max_tags_to_fetch": 200,
+    "max_pull_requests": 200,
+    "tag_resolver": {
+        "method": "semver",
+        "filter": {
+            "pattern": "^v\\d+\\.\\d+\\.\\d+"
+        }
+    }
+}

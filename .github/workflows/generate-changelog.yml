@@ -1,0 +1,44 @@
+name: Release changelog
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  compose_changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build changelog
+        id: build_changelog
+        uses: mikepenz/release-changelog-builder-action@v6
+        with:
+          configuration: .github/changelog-config.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The release may already exist (tag made from the GitHub UI) or not (tag pushed with git).
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGELOG: ${{ steps.build_changelog.outputs.changelog }}
+        run: |
+          {
+            printf '%s\n\n' "$CHANGELOG"
+            printf '## Install\n\n'
+            printf ':package: [mcusign on nuget.org](https://www.nuget.org/packages/mcusign/%s)\n\n' "${GITHUB_REF_NAME#v}"
+            printf '```bash\ndotnet tool install --global mcusign --version %s\n```\n' "${GITHUB_REF_NAME#v}"
+          } > release-notes.md
+
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          fi

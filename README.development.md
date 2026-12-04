@@ -58,3 +58,16 @@ dotnet tool install --global nbgv
 nbgv tag
 git push origin <the tag it created>
 ```
+
+Pushing the tag also writes the notes of the GitHub release (`generate-changelog.yml`), creating the
+release if needed and replacing its notes otherwise. Merged pull requests are listed under every
+section whose label they have; those with none of these labels go under "Other changes".
+
+| Label | Section |
+| --- | --- |
+| `breaking-changes` | ⚠️ Breaking Changes |
+| `enhancement` | New Features and enhancements |
+| `bug` | Bug Fixes |
+| `accessibility` | Accessibility |
+| `documentation` | Documentation |
+| `configuration-ci-cd` | Build and CI/CD |
