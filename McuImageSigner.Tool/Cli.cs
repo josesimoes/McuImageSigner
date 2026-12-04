@@ -270,8 +270,7 @@ public static class Cli
         {
             string version = typeof(Cli).Assembly
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
-                .InformationalVersion
-                .Split('+')[0];
+                .InformationalVersion;
 
             environment.Out.WriteLine(version);
             return Success;

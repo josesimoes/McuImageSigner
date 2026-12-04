@@ -230,7 +230,9 @@ public sealed class CliTests : IDisposable
         }
 
         Result version = Run("version");
-        Assert.MatchesRegex(@"^0\.1\.[0-9]+", version.Out.Trim());
+        Assert.AreEqual(Cli.Success, version.Code);
+        Assert.AreEqual(ThisAssembly.AssemblyInformationalVersion, version.Out.Trim());
+        Assert.MatchesRegex(@"\+[0-9a-f]{10}(\.|$)", version.Out.Trim());
         Assert.AreEqual(Cli.UsageError, Run("unknown").Code);
     }
 
