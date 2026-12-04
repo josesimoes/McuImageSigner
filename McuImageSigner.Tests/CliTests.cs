@@ -263,6 +263,60 @@ public sealed class CliTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow("input")]
+    [DataRow("output")]
+    [DataRow("key")]
+    public void SignatureOutputCannotOverwriteSigningInputs(string target)
+    {
+        string input = Input();
+        string output = Temp("out.bin");
+        string key = Fixture("test-key.pem");
+        string signatureOutput = target switch
+        {
+            "input" => input,
+            "output" => Path.Combine(_directory, ".", "out.bin"),
+            "key" => key,
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        };
+        byte[] original = File.ReadAllBytes(target == "key" ? key : input);
+
+        Result result = Run(
+            "sign", "-v", "1.0", "-H", "32", "-S", "0x1000", "--pad-header", "--key", key,
+            "--sig-out", signatureOutput, input, output);
+
+        Assert.AreEqual(Cli.Failure, result.Code);
+        Assert.Contains("must not overwrite", result.Error);
+        Assert.IsFalse(File.Exists(output));
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(target == "key" ? key : input));
+    }
+
+    [TestMethod]
+    [DataRow("signature")]
+    [DataRow("public key")]
+    public void ExternalSignatureOutputCannotOverwriteInputs(string target)
+    {
+        string signature = Temp("in.sig");
+        File.WriteAllText(signature, File.ReadAllText(Fixture("h200-a4.rawsig")));
+        string publicKey = Fixture("test-key-public.pem");
+        string signatureOutput = target switch
+        {
+            "signature" => signature,
+            "public key" => publicKey,
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        };
+        byte[] original = File.ReadAllBytes(signatureOutput);
+
+        Result result = External(
+            "h200-a4", "--fix-sig", signature, "--fix-sig-pubkey", publicKey,
+            "--sig-out", signatureOutput, Temp("out.bin"));
+
+        Assert.AreEqual(Cli.Failure, result.Code);
+        Assert.Contains("must not overwrite", result.Error);
+        Assert.IsFalse(File.Exists(Temp("out.bin")));
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(signatureOutput));
+    }
+
+    [TestMethod]
     [DataRow("other-key.pem", null, "does not verify")]
     [DataRow("test-key-public.pem", "not base64!", "base64 signature")]
     [DataRow("test-key-public.pem", "", "Not an ECDSA P-256 signature")]

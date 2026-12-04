@@ -154,6 +154,15 @@ public static class Cli
             RejectHex(inputPath);
             RejectHex(outputPath);
 
+            string? signaturePath = result.GetValue(fixSig);
+            string? keyPath = result.GetValue(signaturePath is null ? key : fixSigPubkey);
+            string? signatureOutput = result.GetValue(sigOut);
+
+            if (signatureOutput is not null)
+            {
+                RejectSignatureOutputCollision(signatureOutput, inputPath, outputPath, keyPath, signaturePath);
+            }
+
             string? max = result.GetValue(maxAlign);
             ImageSigningOptions options = new()
             {
@@ -166,8 +175,6 @@ public static class Cli
             };
 
             // With --fix-sig this is the public key, the validator rules out having both.
-            string? signaturePath = result.GetValue(fixSig);
-            string? keyPath = result.GetValue(signaturePath is null ? key : fixSigPubkey);
             using SigningKey? signingKey = keyPath is null ? null : LoadKey(keyPath, environment);
 
             PreparedImage prepared = ImageSigner.Prepare(File.ReadAllBytes(inputPath), options);
@@ -185,8 +192,6 @@ public static class Cli
                 : signingKey?.Sign(prepared.Payload.Span);
             byte[] image = signature is null ? prepared.Complete() : prepared.Complete(signingKey!, signature);
             File.WriteAllBytes(outputPath, image);
-
-            string? signatureOutput = result.GetValue(sigOut);
 
             if (signatureOutput is not null)
             {
@@ -433,6 +438,22 @@ public static class Cli
         if (Path.GetExtension(path).Equals(".hex", StringComparison.OrdinalIgnoreCase))
         {
             throw new McuImageException($"Intel HEX files are not supported: '{path}'. Use a binary file.");
+        }
+    }
+
+    private static void RejectSignatureOutputCollision(string signatureOutput, params string?[] inputPaths)
+    {
+        string fullSignatureOutput = Path.GetFullPath(signatureOutput);
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        if (inputPaths
+            .OfType<string>()
+            .Any(path => string.Equals(fullSignatureOutput, Path.GetFullPath(path), comparison)))
+        {
+            throw new McuImageException(
+                $"Signature output '{signatureOutput}' must not overwrite an input, image output, or key file.");
         }
     }
 
