@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace McuImageSigner.Tests;
 
 [TestClass]
@@ -40,6 +42,31 @@ public class ImageTests
         byte[] tlvMagic = [.. image];
         tlvMagic[32 + Input.Length] ^= 1;
         Assert.AreEqual(VerifyResult.InvalidTlvInfoMagic, ImageVerifier.Verify(tlvMagic, key).Result);
+    }
+
+    [TestMethod]
+    public void VerifyRequiresHashTlvWithKey()
+    {
+        using SigningKey key = Fixtures.Key();
+        byte[] image = ImageSigner.Sign(Input, Options, key);
+        byte[] withoutHash = [.. image.AsSpan(0, 32 + Input.Length + 4), .. image.AsSpan(32 + Input.Length + 4 + 36)];
+        ushort total = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(32 + Input.Length + 2));
+        BinaryPrimitives.WriteUInt16LittleEndian(withoutHash.AsSpan(32 + Input.Length + 2), (ushort)(total - 36));
+
+        Assert.AreEqual(VerifyResult.InvalidHash, ImageVerifier.Verify(withoutHash, key).Result);
+    }
+
+    [TestMethod]
+    public void VerifyRejectsMalformedTlvAfterValidRecords()
+    {
+        using SigningKey key = Fixtures.Key();
+        byte[] image = ImageSigner.Sign(Input, Options, key);
+        byte[] withMalformedRecord = [.. image, 0];
+        int areaOffset = 32 + Input.Length;
+        ushort total = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(areaOffset + 2));
+        BinaryPrimitives.WriteUInt16LittleEndian(withMalformedRecord.AsSpan(areaOffset + 2), (ushort)(total + 1));
+
+        Assert.AreEqual(VerifyResult.MalformedTlv, ImageVerifier.Verify(withMalformedRecord, key).Result);
     }
 
     [TestMethod]

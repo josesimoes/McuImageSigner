@@ -18,10 +18,10 @@ public enum VerifyResult
     /// <summary>A TLV area or record runs past the end of the image.</summary>
     MalformedTlv,
 
-    /// <summary>The SHA256 TLV does not match the contents.</summary>
+    /// <summary>The SHA256 TLV is missing or does not match the contents.</summary>
     InvalidHash,
 
-    /// <summary>No signature valid for the key; without a key, no SHA256 TLV.</summary>
+    /// <summary>No signature is valid for the key.</summary>
     InvalidSignature,
 }
 
@@ -71,6 +71,9 @@ public static class ImageVerifier
         ReadOnlySpan<byte> signed = image[..(int)offset];
         byte[] digest = SHA256.HashData(signed);
         long position = offset + TlvArea.HeaderLength;
+        bool hashFound = false;
+        bool hashValid = true;
+        bool signatureValid = false;
 
         while (position < end)
         {
@@ -92,22 +95,25 @@ public static class ImageVerifier
 
             if (type == TlvType.Sha256)
             {
-                if (!value.SequenceEqual(digest))
-                {
-                    return new(VerifyResult.InvalidHash);
-                }
-
-                if (key is null)
-                {
-                    return new(VerifyResult.Ok, header.Version, digest);
-                }
+                hashFound = true;
+                hashValid &= value.SequenceEqual(digest);
             }
-            else if (type == TlvType.EcdsaSignature && key is not null && key.Verify(signed, value))
+            else if (type == TlvType.EcdsaSignature && key is not null)
             {
-                return new(VerifyResult.Ok, header.Version, digest);
+                signatureValid |= key.Verify(signed, value);
             }
 
             position += TlvArea.HeaderLength + length;
+        }
+
+        if (!hashFound || !hashValid)
+        {
+            return new(VerifyResult.InvalidHash);
+        }
+
+        if (key is null || signatureValid)
+        {
+            return new(VerifyResult.Ok, header.Version, digest);
         }
 
         return new(VerifyResult.InvalidSignature);
