@@ -8,7 +8,7 @@ internal sealed class RsaKey : SigningKey
     private readonly RSA _rsa;
 
     public RsaKey(RSA rsa, bool hasPrivateKey)
-        : base(rsa, TypeOf(rsa), rsa.ExportRSAPublicKey(), hasPrivateKey)
+        : base(rsa, TypeOf(rsa), KeyPlatform.ExportRsaPublicKey(rsa), hasPrivateKey)
     {
         _rsa = rsa;
     }
@@ -19,10 +19,10 @@ internal sealed class RsaKey : SigningKey
 
     private int SignatureLength => _rsa.KeySize / 8;
 
-    // PSS in .NET uses a salt as long as the hash, 32 bytes, which is what MCUboot expects.
+    // PSS in .NET and in Windows CNG uses a salt as long as the hash, 32 bytes, which is what MCUboot expects.
     public override bool Verify(ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature) =>
         signature.Length == SignatureLength
-        && _rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+        && KeyPlatform.Verify(_rsa, data, signature);
 
     public override byte[] NormalizeSignature(ReadOnlySpan<byte> signature) =>
         signature.Length == SignatureLength
@@ -30,8 +30,7 @@ internal sealed class RsaKey : SigningKey
             : throw new McuImageException(
                 $"Not an RSA-{_rsa.KeySize} signature: expected {SignatureLength} bytes.");
 
-    private protected override byte[] SignData(ReadOnlySpan<byte> data) =>
-        _rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+    private protected override byte[] SignData(ReadOnlySpan<byte> data) => KeyPlatform.Sign(_rsa, data);
 
     private static KeyType TypeOf(RSA rsa)
     {

@@ -1,7 +1,31 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>A .NET library version of the image signing part of MCUboot's Python imgtool, with no package dependencies. It supports creating images signed with ECDSA P-256, RSA-2048 or RSA-3072 (or hash only), with a local key or an externally made signature, verifying them, checking slot size limits, loading and generating PEM keys, and exporting the public key as C source. Output matches imgtool 2.1.0, apart from the randomised signature. P-384, Ed25519, encryption, dependencies and compression are not supported.</Description>
+    <!-- Replaces the single target of Directory.Build.props. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net472</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Description>A .NET library version of the image signing part of MCUboot's Python imgtool. It supports creating images signed with ECDSA P-256, RSA-2048 or RSA-3072 (or hash only), with a local key or an externally made signature, verifying them, checking slot size limits, loading and generating PEM keys, and exporting the public key as C source. Output matches imgtool 2.1.0, apart from the randomised signature. P-384, Ed25519, encryption, dependencies and compression are not supported. Strong-named. No package dependencies on .NET 10; the .NET Framework 4.7.2 build runs on Windows only.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <PackageId>McuImageSigner</PackageId>
+    <Authors>josesimoes</Authors>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)..\McuImageSigner.snk</AssemblyOriginatorKeyFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <PackageReference Include="PolySharp" PrivateAssets="all" />
+    <PackageReference Include="System.Formats.Asn1" />
+    <PackageReference Include="System.Memory" />
+    <Using Remove="System.Net.Http" />
+    <Compile Remove="Platform\Net\**" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net472'">
+    <Compile Remove="Platform\NetFramework\**" />
+  </ItemGroup>
 </Project>

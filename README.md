@@ -18,6 +18,9 @@ To update it:
 dotnet tool update --global mcusign
 ```
 
+To sign from your own .NET code instead, reference the
+[McuImageSigner](https://www.nuget.org/packages/McuImageSigner) library package.
+
 ## Usage
 
 Run `mcusign --help`, or `mcusign <command> --help`, to list all options. Command and option names

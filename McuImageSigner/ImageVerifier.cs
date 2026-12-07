@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 
 namespace McuImageSigner;
 
@@ -69,7 +68,7 @@ public static class ImageVerifier
         }
 
         ReadOnlySpan<byte> signed = image[..(int)offset];
-        byte[] digest = SHA256.HashData(signed);
+        byte[] digest = Compat.Sha256(signed);
         long position = offset + TlvArea.HeaderLength;
         bool hashFound = false;
         bool hashValid = true;

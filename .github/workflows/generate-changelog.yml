@@ -34,7 +34,9 @@ jobs:
             printf '%s\n\n' "$CHANGELOG"
             printf '## Install\n\n'
             printf ':package: [mcusign on nuget.org](https://www.nuget.org/packages/mcusign/%s)\n\n' "${GITHUB_REF_NAME#v}"
-            printf '```bash\ndotnet tool install --global mcusign --version %s\n```\n' "${GITHUB_REF_NAME#v}"
+            printf '```bash\ndotnet tool install --global mcusign --version %s\n```\n\n' "${GITHUB_REF_NAME#v}"
+            printf ':package: [McuImageSigner library on nuget.org](https://www.nuget.org/packages/McuImageSigner/%s)\n\n' "${GITHUB_REF_NAME#v}"
+            printf '```bash\ndotnet add package McuImageSigner --version %s\n```\n' "${GITHUB_REF_NAME#v}"
           } > release-notes.md
 
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then

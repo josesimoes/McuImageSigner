@@ -17,6 +17,7 @@ dotnet build McuImageSigner.slnx -c Release          # warnings are errors
 dotnet test McuImageSigner.slnx -c Release
 dotnet test McuImageSigner.slnx -c Release --filter "FullyQualifiedName~GoldenTests.SignMatchesImgtool"
 dotnet format McuImageSigner.slnx --verify-no-changes
+dotnet pack McuImageSigner -c Release -o artifacts
 dotnet pack McuImageSigner.Tool -c Release -o artifacts
 ```
 
@@ -32,10 +33,14 @@ See `README.development.md` for installing a local build and releasing.
 
 ## Architecture
 
-- `McuImageSigner`: the library. It has no package dependencies (keep it that way) and is not
-  published; it ships inside the tool.
-- `McuImageSigner.Tool`: the `mcusign` command line, the only published package.
-- `McuImageSigner.Tests`: MSTest, covering both of the above.
+- `McuImageSigner`: the library, published as a strong-named package for net10.0 and net472. The
+  net10.0 build has no package dependencies (keep it that way). Its public API is a commitment.
+- `McuImageSigner.Tool`: the `mcusign` command line, published as a .NET tool.
+- `McuImageSigner.Tests`: MSTest, covering both of the above. On Windows the library tests also run
+  on net472, so test code has to compile there too.
+
+Key handling differs by target: `Platform/Net` uses the base class library, `Platform/NetFramework`
+decodes PEM and DER itself and uses Windows CNG. Both implement the same `KeyPlatform` members.
 
 Signing is two steps, so that the signature can be made elsewhere (for example Azure Key Vault):
 `ImageSigner.Prepare` builds header plus body into a `PreparedImage`, exposing `Payload` and
@@ -67,5 +72,6 @@ byte exact (`.gitattributes`). The keys there are for tests only.
 
 - Package versions go in `Directory.Packages.props` (central package management).
 - Versions come from Nerdbank.GitVersioning (`version.json`); don't set `<Version>`.
-- `README.md` is packed into the NuGet package, so links to repository files must be absolute.
+- `README.md` is packed into the tool package and `McuImageSigner/README.md` into the library
+  package, so links to repository files must be absolute.
 - Parts of the tests are ported from `imgtool` and keep their Apache-2.0 header; `NOTICE` credits it.

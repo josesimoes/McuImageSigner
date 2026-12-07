@@ -42,9 +42,9 @@ public class ExternalSigningTests
         "300702017F02020080")]
     public void ConvertsRawSignaturesToDer(string r, string s, string der)
     {
-        byte[] expected = Convert.FromHexString(der);
+        byte[] expected = Fixtures.Hex(der);
 
-        CollectionAssert.AreEqual(expected, EcdsaSignature.ToDer(Convert.FromHexString(r + s)));
+        CollectionAssert.AreEqual(expected, EcdsaSignature.ToDer(Fixtures.Hex(r + s)));
         CollectionAssert.AreEqual(expected, EcdsaSignature.ToDer(expected));
     }
 
@@ -59,14 +59,14 @@ public class ExternalSigningTests
             new byte[63],
             new byte[64],
             new byte[65],
-            der[..^1],
+            Fixtures.Part(der, 0, der.Length - 1),
             [.. der, 0],
         ];
 
         foreach (byte[] signature in invalid)
         {
             Assert.ThrowsExactly<McuImageException>(
-                () => EcdsaSignature.ToDer(signature), Convert.ToHexString(signature));
+                () => EcdsaSignature.ToDer(signature), BitConverter.ToString(signature));
         }
     }
 
@@ -94,6 +94,7 @@ public class ExternalSigningTests
             () => prepared.Complete(key, signer.Sign(prepared.Digest.Span)));
     }
 
+#if NET
     [TestMethod]
     public void AcceptsASignatureOfTheDigest()
     {
@@ -108,6 +109,7 @@ public class ExternalSigningTests
 
         Assert.AreEqual(VerifyResult.Ok, ImageVerifier.Verify(image, key).Result);
     }
+#endif
 
     [TestMethod]
     [DataRow("rsa2048-h200-a4", 256)]
@@ -122,7 +124,7 @@ public class ExternalSigningTests
 
         Assert.HasCount(length, signature);
 
-        foreach (byte[] invalid in new byte[][] { [], signature[..^1], [.. signature, 0] })
+        foreach (byte[] invalid in new byte[][] { [], Fixtures.Part(signature, 0, length - 1), [.. signature, 0] })
         {
             McuImageException error = Assert.ThrowsExactly<McuImageException>(
                 () => prepared.Complete(key, invalid));
@@ -130,11 +132,12 @@ public class ExternalSigningTests
         }
 
         byte[] changed = [.. signature];
-        changed[^1] ^= 1;
+        changed[changed.Length - 1] ^= 1;
         Assert.ThrowsExactly<McuImageException>(() => prepared.Complete(key, changed));
         Assert.ThrowsExactly<McuImageException>(() => prepared.Complete(other, signature));
     }
 
+#if NET
     [TestMethod]
     [DataRow("rsa-key.pem", true)]
     [DataRow("rsa3072-key.pem", true)]
@@ -161,6 +164,7 @@ public class ExternalSigningTests
 
         Assert.AreEqual(VerifyResult.Ok, ImageVerifier.Verify(prepared.Complete(key, signature), key).Result);
     }
+#endif
 
     private static byte[] Signature(string file) =>
         Convert.FromBase64String(Encoding.ASCII.GetString(Fixtures.Bytes(file)));

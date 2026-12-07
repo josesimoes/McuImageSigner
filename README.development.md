@@ -2,7 +2,8 @@
 
 ## Build and test
 
-Requires the .NET 10 SDK.
+Requires the .NET 10 SDK. On Windows the tests also run against the .NET Framework 4.7.2 build of
+the library.
 
 ```bash
 dotnet build McuImageSigner.slnx -c Release
@@ -11,9 +12,10 @@ dotnet test McuImageSigner.slnx -c Release
 
 ## Layout
 
-- `McuImageSigner`: library (net10.0, no package dependencies) with `ImageSigner`, `ImageVerifier`
-  and `SigningKey`. It isn't published on its own, it ships inside the tool.
-- `McuImageSigner.Tool`: the `mcusign` .NET tool, the only published package.
+- `McuImageSigner`: library with `ImageSigner`, `ImageVerifier` and `SigningKey`, published as the
+  `McuImageSigner` package for net10.0 (no package dependencies) and net472. What differs between
+  the two is in `Platform/`.
+- `McuImageSigner.Tool`: the `mcusign` .NET tool package. It carries its own copy of the library.
 - `McuImageSigner.Tests`: unit, command line and golden vector tests.
 
 ## Try a local build
@@ -25,6 +27,12 @@ install it to a folder of its own and name the version that `dotnet pack` printe
 dotnet pack McuImageSigner.Tool -c Release -o artifacts
 dotnet tool install mcusign --tool-path artifacts/tool --source artifacts --version <version>
 ```
+
+## Strong name
+
+The library is signed with `McuImageSigner.snk`, committed on purpose so that every build has the
+same identity. A strong name is not a security measure. Don't replace the key: assemblies built
+against the published package would no longer load.
 
 ## Golden vectors
 
@@ -42,7 +50,7 @@ python tools/golden/crosscheck.py dotnet McuImageSigner.Tool/bin/Release/net10.0
 
 ## Release
 
-Pushing a version tag publishes the `mcusign` package to nuget.org. The publish job uses nuget.org
+Pushing a version tag publishes the `mcusign` and `McuImageSigner` packages to nuget.org. The publish job uses nuget.org
 [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), so there is no
 long-lived API key to store. It needs:
 

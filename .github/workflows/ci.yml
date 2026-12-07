@@ -33,11 +33,14 @@ jobs:
           global-json-file: global.json
       - run: dotnet build McuImageSigner.slnx -c Release
       - run: dotnet test McuImageSigner.slnx -c Release --no-build
+      - run: dotnet pack McuImageSigner -c Release --no-build -o artifacts
       - run: dotnet pack McuImageSigner.Tool -c Release --no-build -o artifacts
       - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.os }}
-          path: artifacts/*.nupkg
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
 
   cross-check:
     runs-on: ubuntu-latest
@@ -71,14 +74,15 @@ jobs:
         with:
           name: package-ubuntu-latest
           path: artifacts
-      - name: Check that the tag matches the package version
+      - name: Check that the tag matches the package versions
         run: |
-          package="artifacts/mcusign.${GITHUB_REF_NAME#v}.nupkg"
-          if [ ! -f "$package" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match the built package: $(ls artifacts)"
-            exit 1
-          fi
-          
+          for id in McuImageSigner mcusign; do
+            if [ ! -f "artifacts/$id.${GITHUB_REF_NAME#v}.nupkg" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match the built packages: $(ls artifacts)"
+              exit 1
+            fi
+          done
+
       # Get a short-lived NuGet API key
       - name: NuGet login (OIDC → temp API key)
         uses: NuGet/login@v1
@@ -86,9 +90,12 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
+      # The symbol package of the library is pushed along with it.
       - name: Push to nuget.org
-        run: >
-          dotnet nuget push "artifacts/mcusign.${GITHUB_REF_NAME#v}.nupkg"
-          --api-key ${{steps.login.outputs.NUGET_API_KEY}}
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
+        run: |
+          for id in mcusign McuImageSigner; do
+            dotnet nuget push "artifacts/$id.${GITHUB_REF_NAME#v}.nupkg" \
+              --api-key ${{steps.login.outputs.NUGET_API_KEY}} \
+              --source https://api.nuget.org/v3/index.json \
+              --skip-duplicate
+          done

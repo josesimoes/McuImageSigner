@@ -111,6 +111,12 @@ public class KeyTests
     }
 
     [TestMethod]
+    public void LibraryIsStrongNamed()
+    {
+        Assert.IsNotEmpty(typeof(SigningKey).Assembly.GetName().GetPublicKeyToken()!);
+    }
+
+    [TestMethod]
     public void RejectsTextWithoutKey()
     {
         Assert.ThrowsExactly<McuImageException>(() => SigningKey.FromPem("not a key"));
