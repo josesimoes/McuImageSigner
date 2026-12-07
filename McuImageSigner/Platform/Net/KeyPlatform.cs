@@ -71,7 +71,7 @@ internal static class KeyPlatform
         ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
 
     public static byte[] Sign(RSA rsa, ReadOnlySpan<byte> data) =>
-        rsa.SignData(data.ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+        rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
 
     public static bool Verify(RSA rsa, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature) =>
         rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
