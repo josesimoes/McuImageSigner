@@ -1,15 +1,14 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text.RegularExpressions;
 
 namespace McuImageSigner;
 
 /// <summary>Image version as stored in the MCUboot image header.</summary>
-public readonly partial record struct ImageVersion(byte Major, byte Minor, ushort Revision, uint Build)
+public readonly record struct ImageVersion(byte Major, byte Minor, ushort Revision, uint Build)
 {
     // Same grammar as imgtool's version.py: maj[.min[.rev[+build]]], without leading zeros.
-    [GeneratedRegex(@"^([1-9][0-9]*|0)(\.([1-9][0-9]*|0)(\.([1-9][0-9]*|0)(\+([1-9][0-9]*|0))?)?)?\z")]
-    private static partial Regex Pattern();
+    private static readonly Regex Pattern =
+        new(@"^([1-9][0-9]*|0)(\.([1-9][0-9]*|0)(\.([1-9][0-9]*|0)(\+([1-9][0-9]*|0))?)?)?\z");
 
     /// <summary>Parses a version of the form maj.min.rev+build, later parts optional.</summary>
     public static ImageVersion Parse(string text) =>
@@ -29,30 +28,31 @@ public readonly partial record struct ImageVersion(byte Major, byte Minor, ushor
             return false;
         }
 
-        Match match = Pattern().Match(text);
+        Match match = Pattern.Match(text);
 
         if (!match.Success
-            || !TryPart(match.Groups[1], out byte major)
-            || !TryPart(match.Groups[3], out byte minor)
-            || !TryPart(match.Groups[5], out ushort revision)
-            || !TryPart(match.Groups[7], out uint build))
+            || !TryPart(match.Groups[1], byte.MaxValue, out uint major)
+            || !TryPart(match.Groups[3], byte.MaxValue, out uint minor)
+            || !TryPart(match.Groups[5], ushort.MaxValue, out uint revision)
+            || !TryPart(match.Groups[7], uint.MaxValue, out uint build))
         {
             return false;
         }
 
-        version = new ImageVersion(major, minor, revision, build);
+        version = new ImageVersion((byte)major, (byte)minor, (ushort)revision, build);
         return true;
     }
 
     /// <inheritdoc/>
     public override string ToString() => $"{Major}.{Minor}.{Revision}+{Build}";
 
-    private static bool TryPart<T>(Group group, out T value)
-        where T : struct, INumber<T>
+    // A missing part is 0.
+    private static bool TryPart(Group group, uint max, out uint value)
     {
-        value = default;
+        value = 0;
 
         return !group.Success
-            || T.TryParse(group.Value, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+            || (uint.TryParse(group.Value, NumberStyles.None, CultureInfo.InvariantCulture, out value)
+                && value <= max);
     }
 }

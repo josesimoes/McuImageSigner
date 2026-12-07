@@ -46,7 +46,10 @@ public static class ImageSigner
     /// <param name="options">Signing options.</param>
     public static PreparedImage Prepare(ReadOnlySpan<byte> input, ImageSigningOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
+        if (options is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
 
         int headerSize = options.HeaderSize;
 
@@ -74,7 +77,7 @@ public static class ImageSigner
         }
         else
         {
-            if (input.Length < headerSize || input[..headerSize].ContainsAnyExcept((byte)0))
+            if (input.Length < headerSize || Compat.TrimLeadingZeros(input[..headerSize]).Length > 0)
             {
                 throw new McuImageException(
                     "Header padding was not requested and the image does not start with zeros.");

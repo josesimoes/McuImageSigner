@@ -36,6 +36,29 @@ public static class EcdsaSignature
         return writer.Encode();
     }
 
+    // The r||s form of a DER signature, for Windows CNG.
+    internal static bool TryFromDer(ReadOnlySpan<byte> signature, out byte[] raw)
+    {
+        raw = [];
+
+        if (!IsDer(signature))
+        {
+            return false;
+        }
+
+        AsnReader sequence = new AsnReader(signature.ToArray(), AsnEncodingRules.DER).ReadSequence();
+        byte[] result = new byte[2 * ScalarLength];
+
+        for (int end = ScalarLength; end <= result.Length; end += ScalarLength)
+        {
+            ReadOnlySpan<byte> scalar = Compat.TrimLeadingZeros(sequence.ReadIntegerBytes().Span);
+            scalar.CopyTo(result.AsSpan(end - scalar.Length));
+        }
+
+        raw = result;
+        return true;
+    }
+
     // Strict: both integers fit P-256 and nothing, such as padding, follows them.
     private static bool IsDer(ReadOnlySpan<byte> signature)
     {
@@ -55,11 +78,11 @@ public static class EcdsaSignature
     // A positive integer of at most 32 significant bytes, in two's complement.
     private static bool IsScalar(ReadOnlySpan<byte> value) =>
         (value[0] & 0x80) == 0
-        && value.TrimStart((byte)0).Length is > 0 and <= ScalarLength;
+        && Compat.TrimLeadingZeros(value).Length is > 0 and <= ScalarLength;
 
     private static void WriteScalar(AsnWriter writer, ReadOnlySpan<byte> value)
     {
-        ReadOnlySpan<byte> trimmed = value.TrimStart((byte)0);
+        ReadOnlySpan<byte> trimmed = Compat.TrimLeadingZeros(value);
 
         if (trimmed.IsEmpty)
         {

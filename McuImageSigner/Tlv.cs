@@ -39,6 +39,11 @@ public static class TlvArea
     /// <summary>Builds an unprotected TLV area from the given records.</summary>
     public static byte[] Build(IReadOnlyList<Tlv> records)
     {
+        if (records is null)
+        {
+            throw new ArgumentNullException(nameof(records));
+        }
+
         int total = HeaderLength + records.Sum(r => HeaderLength + r.Value.Length);
 
         if (total > ushort.MaxValue)

@@ -8,13 +8,16 @@ internal sealed class EcdsaKey : SigningKey
     private const int P256SpkiLength = 91;
 
     // DER of SubjectPublicKeyInfo for an uncompressed P-256 point, up to the 0x04 point marker.
-    private static readonly byte[] P256SpkiPrefix = Convert.FromHexString(
-        "3059301306072A8648CE3D020106082A8648CE3D03010703420004");
+    internal static readonly byte[] P256SpkiPrefix =
+    [
+        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
+        0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
+    ];
 
     private readonly ECDsa _ecdsa;
 
     public EcdsaKey(ECDsa ecdsa, bool hasPrivateKey)
-        : base(ecdsa, KeyType.EcdsaP256, ecdsa.ExportSubjectPublicKeyInfo(), hasPrivateKey)
+        : base(ecdsa, KeyType.EcdsaP256, KeyPlatform.ExportSubjectPublicKeyInfo(ecdsa), hasPrivateKey)
     {
         _ecdsa = ecdsa;
 
@@ -37,15 +40,10 @@ internal sealed class EcdsaKey : SigningKey
             return false;
         }
 
-        return _ecdsa.VerifyData(
-            data,
-            signature[..(signature[1] + 2)],
-            HashAlgorithmName.SHA256,
-            DSASignatureFormat.Rfc3279DerSequence);
+        return KeyPlatform.Verify(_ecdsa, data, signature[..(signature[1] + 2)]);
     }
 
     public override byte[] NormalizeSignature(ReadOnlySpan<byte> signature) => EcdsaSignature.ToDer(signature);
 
-    private protected override byte[] SignData(ReadOnlySpan<byte> data) =>
-        _ecdsa.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+    private protected override byte[] SignData(ReadOnlySpan<byte> data) => KeyPlatform.Sign(_ecdsa, data);
 }

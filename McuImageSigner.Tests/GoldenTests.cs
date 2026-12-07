@@ -38,13 +38,15 @@ public class GoldenTests
         int tlvOffset = golden.PadHeader ? golden.HeaderSize + input.Length : input.Length;
         int signatureOffset = tlvOffset + 4 + 36 + 36;
 
-        CollectionAssert.AreEqual(expected[..tlvOffset], actual[..tlvOffset], "header and body");
+        CollectionAssert.AreEqual(Fixtures.Part(expected, 0, tlvOffset), Fixtures.Part(actual, 0, tlvOffset), "header and body");
         CollectionAssert.AreEqual(
-            expected[tlvOffset..(tlvOffset + 2)], actual[tlvOffset..(tlvOffset + 2)], "TLV magic");
+            Fixtures.Part(expected, tlvOffset, tlvOffset + 2),
+            Fixtures.Part(actual, tlvOffset, tlvOffset + 2),
+            "TLV magic");
         int compared = signatureOffset + (fixedLength ? 4 : 2);
         CollectionAssert.AreEqual(
-            expected[(tlvOffset + 4)..compared],
-            actual[(tlvOffset + 4)..compared],
+            Fixtures.Part(expected, tlvOffset + 4, compared),
+            Fixtures.Part(actual, tlvOffset + 4, compared),
             "SHA256 and KEYHASH records, signature record header");
         Assert.AreEqual((byte)key.SignatureType, actual[signatureOffset]);
 
@@ -52,7 +54,9 @@ public class GoldenTests
         {
             Assert.HasCount(expected.Length, actual);
             CollectionAssert.AreEqual(
-                expected[tlvOffset..(tlvOffset + 4)], actual[tlvOffset..(tlvOffset + 4)], "TLV area header");
+                Fixtures.Part(expected, tlvOffset, tlvOffset + 4),
+                Fixtures.Part(actual, tlvOffset, tlvOffset + 4),
+                "TLV area header");
         }
 
         foreach (byte[] image in new[] { expected, actual })
@@ -72,9 +76,9 @@ public class GoldenTests
     [TestMethod]
     public void VersionParsingMatchesImgtool()
     {
-        foreach ((string text, bool valid) in Fixtures.Manifest.Versions)
+        foreach (KeyValuePair<string, bool> version in Fixtures.Manifest.Versions)
         {
-            Assert.AreEqual(valid, ImageVersion.TryParse(text, out _), $"'{text}'");
+            Assert.AreEqual(version.Value, ImageVersion.TryParse(version.Key, out _), $"'{version.Key}'");
         }
     }
 

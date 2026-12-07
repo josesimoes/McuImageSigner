@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace McuImageSigner;
 
 /// <summary>
@@ -15,7 +13,7 @@ public sealed class PreparedImage
     internal PreparedImage(byte[] payload, long slotSize, int trailer)
     {
         _payload = payload;
-        _digest = SHA256.HashData(payload);
+        _digest = Compat.Sha256(payload);
         _slotSize = slotSize;
         _trailer = trailer;
     }
@@ -32,7 +30,10 @@ public sealed class PreparedImage
     /// <summary>Signs with a private key and creates the image.</summary>
     public byte[] Complete(SigningKey privateKey)
     {
-        ArgumentNullException.ThrowIfNull(privateKey);
+        if (privateKey is null)
+        {
+            throw new ArgumentNullException(nameof(privateKey));
+        }
 
         return Complete(privateKey, privateKey.Sign(_payload));
     }
@@ -44,7 +45,10 @@ public sealed class PreparedImage
     /// </param>
     public byte[] Complete(SigningKey publicKey, ReadOnlySpan<byte> signature)
     {
-        ArgumentNullException.ThrowIfNull(publicKey);
+        if (publicKey is null)
+        {
+            throw new ArgumentNullException(nameof(publicKey));
+        }
 
         byte[] value = publicKey.NormalizeSignature(signature);
 
